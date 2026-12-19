@@ -82,7 +82,6 @@
   <div class="card">
     <h1>🔤 ABC Forest Drive 🚗</h1>
     <p>Drive into the letters in order, A to Z. Don't hit anything!</p>
-    <p>🚦 Red light? Press SPACE or 🛑 to stop and win a ⭐</p>
     <p>⬅ ➡ steer &nbsp; ⬆ go fast &nbsp; SPACE stop / go &nbsp; H honk</p>
     <p><b>Pick your ride:</b></p>
     <div id="rides">
@@ -753,8 +752,6 @@ function setLamp(light, on) {
 
 function updateRoadRules(dt, move) {
   odo += move;
-  if (odo >= nextCar) { spawnTraffic(); nextCar = odo + rand(90, 140); }
-  if (odo >= nextLight) { spawnLight(); nextLight = odo + rand(240, 320); }
 }
 
 function updateLight(light, dt, move) {
