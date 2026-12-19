@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Forest Friends Drive</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; user-select:none; -webkit-user-select:none; touch-action:none; }
+  body { overflow:hidden; font-family:"Comic Sans MS","Chalkboard SE",cursive; background:#8fd3ff; }
+  canvas { display:block; }
+  .hud { position:fixed; top:12px; left:12px; display:flex; gap:10px; }
+  .pill { background:#fff; border:4px solid #2e7d32; border-radius:40px; padding:4px 18px; font-size:26px; font-weight:bold; color:#2e5b1f; }
+  button { font-family:inherit; font-weight:bold; cursor:pointer; border:4px solid #fff; box-shadow:0 6px 0 rgba(0,0,0,.25); }
+  button:active, button.on { transform:translateY(4px); box-shadow:0 2px 0 rgba(0,0,0,.25); }
+  .small { position:fixed; top:12px; right:12px; display:flex; gap:10px; }
+  .small button { width:56px; height:56px; border-radius:50%; font-size:26px; background:#fff; }
+  .ctl { position:fixed; bottom:18px; width:92px; height:92px; border-radius:50%; font-size:42px; color:#fff; background:#ff8f00; }
+  #left { left:18px; } #right { left:128px; }
+  #go { right:18px; background:#43a047; } #honk { right:128px; background:#8e24aa; }
+  #slow { right:18px; bottom:126px; background:#e53935; }
+  #msg { position:fixed; top:22%; width:100%; text-align:center; font-size:clamp(32px,7vw,64px); font-weight:bold; color:#fff;
+         text-shadow:0 0 8px #d84315, 3px 3px 0 #d84315; pointer-events:none; opacity:0; transition:opacity .3s; }
+  .screen { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(20,70,30,.45); }
+  .card { background:#fffdf0; border:8px solid #2e7d32; border-radius:30px; padding:22px 30px; text-align:center; max-width:92vw; max-height:94vh; overflow:auto; touch-action:pan-y; }
+  h1 { color:#e65100; font-size:clamp(30px,6vw,52px); }
+  p { font-size:20px; color:#33691e; margin:8px 0; }
+  .colors button { width:58px; height:58px; border-radius:50%; margin:6px; border-width:6px; }
+  .colors button.sel { border-color:#222; }
+  #start, #again { margin-top:12px; font-size:34px; padding:10px 46px; border-radius:50px; background:#43a047; color:#fff; }
+  #rides button { width:104px; margin:4px 6px; padding:4px; font-size:38px; border-radius:20px; background:#e3f2fd; }
+  #rides span { display:block; font-size:18px; color:#33691e; }
+  #rides button.sel { border-color:#222; background:#ffe082; }
+  #change { font-size:20px; padding:8px 22px; border-radius:40px; background:#ffe082; }
+  #meter { position:fixed; top:10px; left:50%; transform:translateX(-50%); width:124px; padding:4px;
+           background:#fffdf0; border:4px solid #2e7d32; border-radius:24px; pointer-events:none; }
+  #meter svg { display:block; width:100%; }
+  @media (max-width:900px) { #meter { top:74px; left:12px; transform:none; width:104px; } }
+  @media (max-height:760px) { .card { padding:10px 22px; } .card p { margin:3px 0; font-size:18px; } h1 { font-size:36px; }
+    #rides button { font-size:30px; } .colors button { width:46px; height:46px; margin:3px 5px; } #start, #again { margin-top:6px; font-size:28px; } }
+  .hide { display:none !important; }
+</style>
+</head>
+<body>
+<div class="hud">
+  <div class="pill">⭐ <span id="stars">0</span></div>
+  <div class="pill">🍎 <span id="apples">0</span></div>
+  <div class="pill">🏆 <span id="level">1</span></div>
+</div>
+<div class="small">
+  <button id="sound" title="Sound on/off">🔊</button>
+  <button id="pause" title="Pause">⏸️</button>
+</div>
+<div id="msg"></div>
+<div id="meter">
+  <svg viewBox="0 0 120 92">
+    <path d="M18 74 A48 48 0 1 1 102 74" fill="none" stroke="#c8e6c9" stroke-width="10" stroke-linecap="round"/>
+    <path id="arc" d="M18 74 A48 48 0 1 1 102 74" fill="none" stroke="#43a047" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
+    <line id="needle" x1="60" y1="50" x2="60" y2="14" stroke="#e53935" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="60" cy="50" r="6" fill="#33691e"/>
+    <text id="kmh" x="60" y="77" text-anchor="middle" font-size="20" font-weight="bold" fill="#2e5b1f">0</text>
+    <text x="60" y="89" text-anchor="middle" font-size="10" fill="#2e5b1f">km/h</text>
+  </svg>
+</div>
+<button class="ctl" id="left">⬅</button>
+<button class="ctl" id="right">➡</button>
+<button class="ctl" id="honk">📣</button>
+<button class="ctl" id="go">⚡</button>
+<button class="ctl" id="slow">🛑</button>
+
+<div class="screen" id="menu">
+  <div class="card">
+    <h1>🌲 Forest Friends Drive 🚗</h1>
+    <p>Collect ⭐ stars and 🍎 apples. Don't hit anything!</p>
+    <p>🚦 Red light? Press SPACE or 🛑 to stop and win a ⭐</p>
+    <p>⬅ ➡ steer &nbsp; ⬆ go fast &nbsp; SPACE stop / go &nbsp; H honk</p>
+    <p><b>Pick your ride:</b></p>
+    <div id="rides">
+      <button data-ride="car">🚗<span>Car</span></button>
+      <button data-ride="bus">🚌<span>Bus</span></button>
+      <button data-ride="truck">🚚<span>Truck</span></button>
+      <button data-ride="bike">🏍️<span>Bike</span></button>
+    </div>
+    <p><b>Pick a colour:</b></p>
+    <div class="colors" id="colors"></div>
+    <button id="start">▶ PLAY</button>
+  </div>
+</div>
+
+<div class="screen hide" id="crash">
+  <div class="card">
+    <h1>💥 Oh no! 💥</h1>
+    <p>You had a bump. Let's start again!</p>
+    <p id="score"></p>
+    <button id="again">🔄 PLAY AGAIN</button>
+    <p><button id="change">🚗 🚌 🚚 🏍️ Change ride</button></p>
+  </div>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+if (!window.THREE) {
+  document.querySelector('.card').innerHTML = '<h1>Oops!</h1><p>Keep <b>three.min.js</b> in the same folder as this page.</p>';
+  throw new Error('three.min.js missing');
+}
+
+/* ---------- basic scene ---------- */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fd3ff);
+scene.fog = new THREE.Fog(0x8fd3ff, 55, 150);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 400);
+const touch = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.prepend(renderer.domElement);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 1 ? 80 : 62;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+dispatchEvent(new Event('resize'));
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x4a7a3a, 0.75));
+const sunLight = new THREE.DirectionalLight(0xfff2cc, 0.7);
+sunLight.position.set(15, 30, 10);
+sunLight.castShadow = true;
+Object.assign(sunLight.shadow.camera, { left: -30, right: 30, top: 30, bottom: -50 });
+sunLight.shadow.mapSize.set(touch ? 512 : 1024, touch ? 512 : 1024);
+scene.add(sunLight);
+
+/* ---------- helpers ---------- */
+const mats = {};
+const mat = c => mats[c] || (mats[c] = new THREE.MeshLambertMaterial({ color: c }));
+function mesh(geo, color, x = 0, y = 0, z = 0, parent) {
+  const m = new THREE.Mesh(geo, mat(color));
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  if (parent) parent.add(m);
+  return m;
+}
+const geos = {};                                 // every shape is built once, then reused
+const shape = (Type, ...args) => geos[Type.name + args] || (geos[Type.name + args] = new Type(...args));
+const box = (w, h, d) => shape(THREE.BoxGeometry, w, h, d);
+const ball = (r, s = 12) => shape(THREE.SphereGeometry, r, s, s);
+const cyl = (a, b, h, s = 10) => shape(THREE.CylinderGeometry, a, b, h, s);
+const cone = (r, h, s = 8) => shape(THREE.ConeGeometry, r, h, s);
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+/* ---------- winding road ---------- */
+let bend = 0;                                    // how much the road curves right now
+const curve = z => bend * Math.pow(Math.min(z + 4, 0) / 100, 2);
+
+function ribbon(width, offset, color, y) {
+  const geo = new THREE.PlaneGeometry(width, 180, 1, 60);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(offset, y, -70);
+  const m = new THREE.Mesh(geo, mat(color));
+  m.receiveShadow = true;
+  m.frustumCulled = false;
+  m.userData.baseX = Float32Array.from({ length: geo.attributes.position.count }, (_, i) => geo.attributes.position.getX(i));
+  scene.add(m);
+  return m;
+}
+const ribbons = [
+  ribbon(12, 0, 0xb98a55, 0.02),
+  ribbon(0.3, -6, 0xfff3c4, 0.03),
+  ribbon(0.3, 6, 0xfff3c4, 0.03)
+];
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat(0x5cb85c));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+/* ---------- things that scroll past ---------- */
+const scroll = [];                                // { obj, x }
+const LOOP = 600;                                 // the journey repeats after this distance
+let building = null;                              // the scenery section being made
+function place(obj, x, z, size = 4) {
+  obj.position.set(x, obj.position.y, z);
+  const item = { obj, x, size };
+  if (building) {
+    item.d = -z;                                  // distance from the start of its section
+    obj.visible = false;
+    building.items.push(item);
+    scene.add(obj);
+    return item;
+  }
+  scroll.push(item);
+  scene.add(obj);
+  return item;
+}
+
+const GREENS = [0x2e7d32, 0x388e3c, 0x1b5e20, 0x66bb6a];
+const AUTUMN = [0xef6c00, 0xffa000, 0xd84315, 0xfbc02d];
+function tree(colors = GREENS) {
+  const g = new THREE.Group();
+  mesh(cyl(0.3, 0.45, 2), 0x7b4a24, 0, 1, 0, g);
+  const green = pick(colors);
+  if (Math.random() < 0.65) {
+    for (let i = 0; i < 3; i++) mesh(cone(2 - i * 0.45, 2.2), green, 0, 2.4 + i * 1.2, 0, g);
+  } else {
+    mesh(ball(1.7, 8), green, 0, 3.2, 0, g);
+    mesh(ball(1.1, 8), green, 0.9, 2.6, 0.4, g);
+  }
+  g.scale.setScalar(rand(0.8, 1.5));
+  return g;
+}
+function mushroom() {
+  const g = new THREE.Group();
+  mesh(cyl(0.18, 0.22, 0.6), 0xfff8e1, 0, 0.3, 0, g);
+  mesh(new THREE.SphereGeometry(0.5, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xe53935, 0, 0.55, 0, g);
+  for (const [x, z] of [[0.25, 0.3], [-0.3, 0.1], [0, -0.3]]) mesh(ball(0.07, 6), 0xffffff, x, 0.9, z, g);
+  return g;
+}
+function flower() {
+  const g = new THREE.Group();
+  mesh(cyl(0.04, 0.04, 0.5, 5), 0x2e7d32, 0, 0.25, 0, g);
+  mesh(ball(0.18, 6), pick([0xff4081, 0xffeb3b, 0xffffff, 0xba68c8, 0xff7043]), 0, 0.55, 0, g);
+  return g;
+}
+
+/* ---------- water, hills and wildlife ---------- */
+const movers = [];                                // things that swim, jump, bob or spin
+const bands = [];                                 // long flat strips that bend with the road
+function band(x0, x1, d, length, color, y) {
+  const geo = new THREE.PlaneGeometry(x1 - x0, length, 1, Math.ceil(length / 4));
+  geo.rotateX(-Math.PI / 2);
+  geo.translate((x0 + x1) / 2, y, 0);
+  const m = new THREE.Mesh(geo, mat(color));
+  m.receiveShadow = true;
+  m.frustumCulled = false;
+  const baseX = Float32Array.from({ length: geo.attributes.position.count }, (_, i) => geo.attributes.position.getX(i));
+  bands.push({ geo, baseX, item: place(m, 0, -d, length / 2) });
+}
+const WATER = 0x29b6f6;
+const group = (...children) => { const g = new THREE.Group(); if (children.length) g.add(...children); return g; };
+const moving = (obj, fn) => { movers.push({ obj, fn, p: rand(0, 6) }); return obj; };
+
+function duck(color = 0xfdd835) {
+  const g = group();
+  mesh(ball(0.55), color, 0, 0.35, 0, g).scale.set(1, 0.7, 1.3);
+  mesh(ball(0.32), color, 0, 0.95, 0.45, g);
+  mesh(cone(0.13, 0.35), 0xff8f00, 0, 0.9, 0.85, g).rotation.x = Math.PI / 2;
+  eyes(g, 1.05, 0.72, 0.14);
+  return g;
+}
+function swimmer(obj, rx, rz, speed) {            // goes round in an oval
+  return moving(obj, (o, t) => {
+    const a = t * speed;
+    o.position.x = Math.cos(a) * rx;
+    o.position.z = Math.sin(a) * rz;
+    o.rotation.y = Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz);
+  });
+}
+function jumper(obj, height, length, speed) {     // leaps out of the water and back
+  return moving(obj, (o, t) => {
+    const a = (t * speed) % 3;
+    o.visible = a < 1;
+    o.position.y = Math.sin(a * Math.PI) * height - 0.3;
+    o.position.z = (a - 0.5) * length;
+    o.rotation.x = -Math.cos(a * Math.PI) * 0.9;
+  });
+}
+function fish(color, size = 1) {
+  const g = group();
+  mesh(ball(0.4), color, 0, 0, 0, g).scale.set(0.6, 0.8, 1.6);
+  mesh(cone(0.35, 0.5, 4), color, 0, 0, -0.8, g).rotation.x = Math.PI / 2;
+  eyes(g, 0.1, 0.5, 0.18);
+  g.scale.setScalar(size);
+  return g;
+}
+function reed() {
+  const g = group();
+  for (let i = 0; i < 4; i++) {
+    const x = rand(-0.5, 0.5), z = rand(-0.5, 0.5), h = rand(0.9, 1.6);
+    mesh(cyl(0.04, 0.05, h, 5), 0x558b2f, x, h / 2, z, g);
+    mesh(cyl(0.11, 0.11, 0.4, 6), 0x6d4c41, x, h, z, g);
+  }
+  return g;
+}
+function pond({ x, d, r }, friends) {
+  const g = group();
+  const edge = new THREE.Mesh(shape(THREE.CircleGeometry, r + 0.8, 36), mat(0xd7c28a));
+  const water = new THREE.Mesh(shape(THREE.CircleGeometry, r, 36), mat(WATER));
+  edge.rotation.x = water.rotation.x = -Math.PI / 2;
+  edge.position.y = 0.006;
+  water.position.y = 0.012;
+  g.add(edge, water);
+  for (let i = 0; i < r; i++) {
+    const a = rand(0, 6.3), k = rand(0.2, 0.8) * r;
+    mesh(cyl(0.6, 0.6, 0.05, 9), 0x2e9e4f, Math.cos(a) * k, 0.05, Math.sin(a) * k, g);   // lily pads
+    const reeds = reed();
+    reeds.position.set(Math.cos(a + 2) * r, 0, Math.sin(a + 2) * r);
+    g.add(reeds);
+  }
+  friends(g, r);
+  place(g, x, -d, r + 2);
+}
+/* ---------- animal friends ---------- */
+function eyes(g, y, z, gap) {
+  for (const s of [-1, 1]) mesh(ball(0.09, 8), 0x111111, s * gap, y, z, g);
+}
+function animal(kind) {
+  const g = new THREE.Group();
+  if (kind === 'turtle') {
+    mesh(ball(0.8), 0x33691e, 0, 0.55, 0, g).scale.set(1, 0.65, 1.2);
+    mesh(ball(0.35), 0x9ccc65, 0, 0.65, 1.1, g);
+    for (const x of [-0.65, 0.65]) for (const z of [-0.6, 0.6]) mesh(ball(0.24), 0x9ccc65, x, 0.2, z, g);
+    eyes(g, 0.75, 1.4, 0.16);
+    return g;
+  }
+  if (kind === 'deer' || kind === 'elephant') {
+    const big = kind === 'elephant', c = big ? 0x9e9e9e : 0xc68642;
+    mesh(ball(0.8), c, 0, 1.4, -0.2, g).scale.set(1, 0.9, 1.3);
+    for (const x of [-0.45, 0.45]) for (const z of [-0.8, 0.45]) mesh(cyl(big ? 0.24 : 0.11, big ? 0.24 : 0.09, 1.2), c, x, 0.6, z, g);
+    mesh(ball(big ? 0.65 : 0.45), c, 0, 2.3, 0.8, g);
+    eyes(g, 2.45, big ? 1.4 : 1.2, 0.2);
+    for (const x of [-1, 1]) {
+      if (big) mesh(ball(0.55), c, x * 0.75, 2.35, 0.65, g).scale.z = 0.25;
+      else mesh(cyl(0.05, 0.07, 0.8, 5), 0x6d4c41, x * 0.25, 2.95, 0.75, g).rotation.z = -x * 0.4;
+    }
+    if (big) mesh(cyl(0.2, 0.11, 1.3), c, 0, 1.75, 1.5, g).rotation.x = -0.35;   // trunk
+    else mesh(ball(0.11, 6), 0x3e2723, 0, 2.2, 1.25, g);
+    g.scale.setScalar(big ? 1.25 : 1);
+    return g;
+  }
+  const col = { bunny: 0xf5f5f5, bear: 0x8d5a34, fox: 0xf57c00, frog: 0x7cb342, panda: 0xffffff }[kind];
+  const dark = kind === 'panda' ? 0x222222 : col;
+  mesh(ball(0.8), col, 0, 0.8, 0, g);
+  mesh(ball(0.6), col, 0, 1.85, 0.15, g);
+  for (const s of [-1, 1]) {
+    mesh(ball(0.28), dark, s * 0.45, 0.2, 0.55, g);                       // feet
+    mesh(ball(0.22), dark, s * 0.8, 1.05, 0.2, g);                        // paws
+    if (kind === 'bunny') mesh(cyl(0.12, 0.16, 0.9), col, s * 0.25, 2.7, 0, g);
+    else if (kind === 'fox') mesh(cone(0.22, 0.55, 4), col, s * 0.32, 2.5, 0.1, g);
+    else if (kind === 'frog') mesh(ball(0.23), col, s * 0.3, 2.4, 0.3, g);
+    else mesh(ball(0.22), dark, s * 0.45, 2.33, 0.1, g);
+    if (kind === 'panda') mesh(ball(0.18, 8), dark, s * 0.22, 1.95, 0.64, g);
+  }
+  if (kind === 'frog') eyes(g, 2.45, 0.52, 0.3);
+  else eyes(g, 1.98, kind === 'panda' ? 0.8 : 0.7, 0.22);
+  mesh(ball(0.1, 8), 0xd81b60, 0, 1.75, 0.75, g);
+  if (kind === 'fox') mesh(ball(0.4), 0xffffff, 0.3, 0.7, -0.85, g);
+  return g;
+}
+const animals = [];
+/* ---------- the journey: sections that come in a random order ---------- */
+const sections = [];
+function section(type, length, make) {
+  building = { type, length, items: [], z: 0 };
+  make();
+  sections.push(building);
+  building = null;
+}
+const KINDS = ['bunny', 'bear', 'deer', 'fox', 'turtle', 'panda', 'elephant', 'frog'];
+function friends(count, length, sides = [-1, 1]) {
+  for (let i = 0; i < count; i++) {
+    const side = pick(sides), kind = pick(KINDS);
+    const item = place(animal(kind), side * (kind === 'elephant' ? 9.5 : 8.3), -(i + rand(0.2, 0.8)) * length / count);
+    item.obj.rotation.y = -side * 0.5;
+    animals.push({ item, jump: 0, phase: rand(0, 6) });
+  }
+}
+function scatter(count, make, minX, maxX, length, wet = () => false) {
+  for (let i = 0; i < count; i++) {
+    const x = pick([-1, 1]) * rand(minX, maxX), d = rand(0, length);
+    if (!wet(x, d)) place(make(i), x, -d);
+  }
+}
+function woods(length, trees, flowers, colors, wet) {
+  scatter(trees, () => tree(colors), 10, 40, length, wet);
+  scatter(flowers, i => i % 5 ? flower() : mushroom(), 6.8, 10, length, wet);
+}
+
+for (let i = 0; i < 3; i++) section('forest', 70, () => { woods(70, 70, 35); friends(3, 70); });
+for (let i = 0; i < 2; i++) section('autumn', 70, () => { woods(70, 65, 30, AUTUMN); friends(3, 70); });
+for (let i = 0; i < 2; i++) section('meadow', 70, () => {
+  scatter(14, () => tree(), 16, 40, 70);
+  scatter(150, flower, 6.8, 22, 70);
+  scatter(10, mushroom, 7, 14, 70);
+  friends(5, 70);
+});
+
+section('ponds', 100, () => {
+  const ponds = [];
+  for (let i = 0; i < 6; i++) ponds.push({ x: (i % 2 ? 1 : -1) * rand(14, 18), d: 10 + i * 16, r: rand(5, 7) });
+  woods(100, 80, 35, GREENS, (x, d) => ponds.some(p => Math.hypot(x - p.x, d - p.d) < p.r + 2));
+  ponds.forEach((p, i) => pond(p, (g, r) => {
+    g.add(swimmer(duck(i % 2 ? 0xffffff : 0xfdd835), r * 0.5, r * 0.5, 0.6));
+    const frog = animal('frog');
+    frog.scale.setScalar(0.5);
+    frog.position.set(rand(-2, 2), 0, rand(-2, 2));
+    g.add(frog, jumper(fish(0xff7043), 2.2, 3, 0.9));
+  }));
+  friends(3, 100);
+});
+
+for (const side of [-1, 1]) section('lake', 90, () => {
+  const lake = { x: side * 30, d: 45, r: 21 };
+  woods(90, 75, 35, GREENS, (x, d) => Math.hypot(x - lake.x, d - lake.d) < lake.r + 2);
+  pond(lake, (g, r) => {
+    for (let i = 0; i < 4; i++) {
+      const swan = duck(0xffffff);
+      swan.scale.setScalar(1.7);
+      g.add(swimmer(swan, r * (0.25 + i * 0.15), r * (0.7 - i * 0.12), 0.25 + i * 0.05));
+    }
+    for (let i = 0; i < 4; i++) {
+      const hole = group(jumper(fish(pick([0xff7043, 0xffca28, 0xab47bc]), 1.3), 3, 4, 0.7 + i * 0.13));
+      hole.position.set(rand(-10, 12), 0, rand(-12, 12));
+      g.add(hole);
+    }
+  });
+  friends(4, 90);
+});
+
+section('river', 60, () => {                      // with a wooden bridge
+  woods(60, 55, 25, GREENS, (x, d) => d > 14 && d < 46);
+  band(-80, 80, 30, 26, 0xd7c28a, 0.006);
+  band(-80, 80, 30, 20, WATER, 0.012);
+  for (let d = 19; d <= 41; d += 2.75) {
+    for (const x of [-6.6, 6.6]) {
+      const g = group();
+      mesh(box(0.3, 1.2, 0.3), 0x8d5524, 0, 0.6, 0, g);
+      mesh(box(0.18, 0.18, 2.75), 0xa1672f, 0, 1.1, 0, g);
+      place(g, x, -d);
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    const g = group(i < 4
+      ? swimmer(duck(i < 2 ? 0xfdd835 : 0xffffff), 3, 4, 0.5)
+      : jumper(fish(pick([0xff7043, 0xffca28]), 1.2), 2.5, 4, 0.8 + i * 0.05));
+    place(g, (i % 2 ? 1 : -1) * rand(10, 24), -rand(25, 35), 6);
+  }
+});
+
+function palm() {
+  const g = group();
+  mesh(cyl(0.22, 0.35, 4.4), 0x8d6e63, 0, 2.2, 0, g);
+  for (let i = 0; i < 6; i++) {
+    const leaf = group();
+    mesh(box(0.55, 0.08, 2.4), 0x2e9e4f, 0, 0, 1.1, leaf).rotation.x = 0.3;
+    leaf.position.y = 4.4;
+    leaf.rotation.y = i * Math.PI / 3;
+    g.add(leaf);
+  }
+  mesh(ball(0.28), 0x6d4c41, 0.3, 4.1, 0, g);
+  return g;
+}
+for (const side of [-1, 1]) section('sea', 150, () => {
+  const strip = (from, to, color, y) => band(Math.min(side * from, side * to), Math.max(side * from, side * to), 75, 150, color, y);
+  woods(150, 80, 45, GREENS, x => x * side > 6);
+  strip(6.6, 20, 0xffe0a3, 0.008);
+  strip(20, 200, 0x0288d1, 0.012);
+  strip(20, 21, 0xffffff, 0.018);                                          // foam
+  for (let d = 8; d < 145; d += 14) place(palm(), side * rand(11, 17), -d);
+  for (let d = 6; d < 145; d += 11) {
+    const crab = group();
+    mesh(ball(0.45), 0xf4511e, 0, 0.3, 0, crab).scale.set(1.3, 0.6, 1);
+    for (const x of [-0.75, 0.75]) mesh(ball(0.2), 0xf4511e, x, 0.45, 0.3, crab);
+    eyes(crab, 0.65, 0.3, 0.18);
+    place(group(moving(crab, (o, t, p) => o.position.x = Math.sin(t * 1.5 + p))), side * rand(8, 16), -d);
+  }
+  for (let d = 15; d < 145; d += 26) {
+    const boat = group();
+    mesh(box(2, 0.8, 4), pick([0xe53935, 0xfdd835, 0x8e24aa]), 0, 0.5, 0, boat);
+    mesh(cyl(0.1, 0.1, 4), 0x6d4c41, 0, 2.8, 0, boat);
+    mesh(cone(1.6, 3.2, 3), 0xffffff, 0.3, 3.1, 0, boat).scale.z = 0.15;
+    place(group(moving(boat, (o, t, p) => { o.position.y = Math.sin(t * 1.4 + p) * 0.25; o.rotation.z = Math.sin(t + p) * 0.08; })), side * rand(30, 60), -d, 6);
+    place(group(jumper(fish(0x78909c, 2.4), 4, 8, rand(0.6, 0.9))), side * rand(23, 34), -d - 10, 8);   // dolphins
+  }
+  const tower = group();
+  mesh(cyl(4, 5, 1.2, 12), 0x90a4ae, 0, 0.6, 0, tower);                    // lighthouse on a rock
+  for (let i = 0; i < 5; i++) mesh(cyl(1.5 - i * 0.14, 1.64 - i * 0.14, 2.2), i % 2 ? 0xffffff : 0xe53935, 0, 2.2 + i * 2.2, 0, tower);
+  mesh(ball(0.9), 0xfff59d, 0, 12.6, 0, tower);
+  mesh(cone(1.4, 1.2), 0x37474f, 0, 13.7, 0, tower);
+  place(tower, side * 30, -100, 8);
+  friends(3, 150, [-side]);
+});
+
+for (const side of [-1, 1]) section('mountains', 130, () => {
+  woods(130, 100, 45, GREENS, (x, d) => x * side > 9 && x * side < 30 && Math.abs(d - 70) < 12);
+  for (let d = 20; d <= 110; d += 30) for (const s of [-1, 1]) {
+    const r = rand(18, 24), h = rand(22, 34), g = group();
+    mesh(cone(r, h, 7), 0x78909c, 0, h / 2, 0, g).castShadow = false;
+    mesh(cone(r * 0.32, h * 0.32, 7), 0xffffff, 0, h * 0.85, 0, g).castShadow = false;
+    place(g, s * rand(55, 75), -d, r);
+  }
+  const fall = group();                                                    // waterfall
+  mesh(box(8, 13, 9), 0x8d7b68, -5, 6.5, 0, fall);
+  const rock = (r, x, y, z) => mesh(shape(THREE.DodecahedronGeometry, r), pick([0x8d7b68, 0x78909c, 0xa1887f]), x, y, z, fall);
+  for (let y = 1; y <= 13; y += 3) for (const z of [-6, 6]) rock(rand(2.4, 3.4), -3 - y * 0.2, y, z + rand(-1, 1));
+  for (let z = -6; z <= 6; z += 3) rock(rand(1.8, 2.4), -4, 13, z);
+  for (const z of [-4, 4]) mesh(cone(2, 4.5), 0x2e7d32, -5, 17, z, fall);
+  mesh(box(0.3, 13.6, 6), 0x4fc3f7, -0.8, 6.8, 0, fall);
+  mesh(box(5, 0.1, 9), 0x4fc3f7, 1, 0.08, 0, fall);                          // pool at the bottom
+  for (let i = 0; i < 14; i++) {
+    const drop = mesh(box(0.2, 1.6, 0.35), 0xffffff, -0.55, 0, rand(-2.8, 2.8), fall);
+    moving(drop, (o, t, p) => o.position.y = 13.5 - (t * 9 + p * 3) % 13);
+  }
+  for (let i = 0; i < 8; i++) mesh(ball(rand(0.5, 1.1), 8), 0xffffff, rand(0.3, 1.5), 0.3, rand(-3, 3), fall);
+  if (side > 0) fall.rotation.y = Math.PI;                                 // face the road
+  place(fall, side * 19, -70, 10);
+  friends(4, 130, [-side]);
+});
+
+/* the road ahead: whenever a section is left behind, a random new one is added */
+let route = [];
+function addSection(type) {
+  const last = route[route.length - 1];
+  const free = sections.filter(c => !route.includes(c) && (!last || c.type !== last.type));
+  const next = free.find(c => c.type === type) || pick(free);
+  next.z = last ? last.z - last.length : 14;
+  route.push(next);
+}
+function moveScenery(move) {
+  for (const c of route) c.z += move;
+  while (route.length && route[0].z - route[0].length > 45) {
+    for (const item of route.shift().items) item.obj.visible = false;
+  }
+  while (!route.length || route[route.length - 1].z - route[route.length - 1].length > -200) addSection();
+  for (const c of route) for (const item of c.items) {
+    const z = c.z - item.d;
+    item.obj.position.z = z;
+    item.obj.position.x = item.x + curve(z);
+    item.obj.visible = z + item.size > -175 && z - item.size < 20;         // only draw what is near
+  }
+}
+addSection('forest');
+moveScenery(0);
+
+/* ---------- sky ---------- */
+const sun = new THREE.Mesh(ball(9, 24), new THREE.MeshBasicMaterial({ color: 0xffe14d, fog: false }));
+sun.position.set(55, 55, -180);
+scene.add(sun);
+const clouds = [];
+for (let i = 0; i < 9; i++) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+  for (let j = 0; j < 4; j++) {
+    const b = new THREE.Mesh(ball(rand(2.5, 4.5), 10), m);
+    b.position.set(j * 3.5 - 5, rand(-1, 1), 0);
+    g.add(b);
+  }
+  g.position.set(rand(-120, 120), rand(28, 55), rand(-180, -120));
+  scene.add(g);
+  clouds.push(g);
+}
+const butterflies = [];
+for (let i = 0; i < 28; i++) {
+  const g = new THREE.Group();
+  const c = pick([0xff4081, 0x40c4ff, 0xffea00, 0xe040fb]);
+  const wings = [-1, 1].map(s => {
+    const pivot = new THREE.Group();
+    mesh(box(0.4, 0.03, 0.35), c, s * 0.22, 0, 0, pivot);
+    g.add(pivot);
+    return pivot;
+  });
+  g.position.y = rand(2, 4);
+  const item = place(g, rand(-10, 10), rand(-LOOP, 0));
+  butterflies.push({ item, wings, homeX: item.x, phase: rand(0, 6) });
+}
+
+/* ---------- the car, bus and bike ---------- */
+const car = new THREE.Group();                   // whichever vehicle you are driving
+const paint = new THREE.MeshLambertMaterial({ color: 0xe53935 });
+const painted = (geo, x, y, z, parent) => { const m = mesh(geo, 0, x, y, z, parent); m.material = paint; return m; };
+const wheels = [];
+function wheel(parent, x, z, width = 0.4) {
+  const w = new THREE.Group();
+  mesh(cyl(0.52, 0.52, width, 18), 0x222222, 0, 0, 0, w).rotation.z = Math.PI / 2;
+  mesh(box(width + 0.04, 0.5, 0.14), 0xdddddd, 0, 0, 0, w);
+  w.position.set(x, 0.52, z);
+  parent.add(w);
+  wheels.push(w);
+}
+function driver(parent, y, z) {
+  mesh(ball(0.45), 0xffcc99, 0, y, z, parent);
+  mesh(ball(0.48), 0x5d4037, 0, y + 0.13, z + 0.12, parent);
+}
+function addLamps(parent, gap, y, front, back) {
+  for (const x of [-gap, gap]) {
+    mesh(ball(0.2), 0xfff59d, x, y, front, parent);                        // headlights
+    mesh(box(0.45, 0.22, 0.1), 0xb71c1c, x, y, back, parent);              // tail lights
+  }
+}
+const vehicles = { car: new THREE.Group(), bus: new THREE.Group(), truck: new THREE.Group(), bike: new THREE.Group() };
+
+{
+  const g = vehicles.car;
+  painted(box(2.2, 0.7, 3.6), 0, 0.85, 0, g);
+  painted(box(1.9, 0.18, 1.7), 0, 2.15, 0.35, g);                          // roof
+  for (const x of [-0.85, 0.85]) for (const z of [-0.4, 1.1]) painted(box(0.14, 0.9, 0.14), x, 1.65, z, g);
+  driver(g, 1.55, 0.3);
+  for (const x of [-1.15, 1.15]) for (const z of [-1.2, 1.2]) wheel(g, x, z);
+  addLamps(g, 0.7, 0.95, -1.8, 1.83);
+  mesh(box(1.1, 0.35, 0.08), 0xffffff, 0, 0.7, 1.83, g);
+}
+{
+  const g = vehicles.bus;
+  painted(box(2.5, 2.2, 4.8), 0, 1.75, 0, g);
+  mesh(box(2.3, 0.15, 4.5), 0xffffff, 0, 2.93, 0, g);                      // roof
+  for (const z of [-1.6, -0.55, 0.5, 1.55]) mesh(box(2.56, 0.75, 0.8), 0xb3e5fc, 0, 2.2, z, g);  // side windows
+  mesh(box(1.9, 0.75, 0.06), 0xb3e5fc, 0, 2.2, 2.42, g);                   // back window
+  mesh(box(2.1, 0.9, 0.06), 0xb3e5fc, 0, 2.15, -2.42, g);                  // front window
+  mesh(box(2.54, 0.18, 4.84), 0xffffff, 0, 1.45, 0, g);                    // stripe
+  for (const x of [-1.25, 1.25]) for (const z of [-1.6, 1.6]) wheel(g, x, z);
+  addLamps(g, 0.85, 1.0, -2.4, 2.43);
+}
+{
+  const g = vehicles.bike;
+  wheel(g, 0, -1.15, 0.26);
+  wheel(g, 0, 1.15, 0.26);
+  painted(box(0.55, 0.5, 1.9), 0, 0.95, 0, g);                             // body and tank
+  painted(box(0.4, 0.15, 0.9), 0, 1.15, 1.2, g);                           // back mudguard
+  mesh(box(0.45, 0.18, 0.9), 0x222222, 0, 1.28, 0.4, g);                   // seat
+  mesh(box(0.14, 1.1, 0.14), 0x90a4ae, 0, 1.1, -1.0, g).rotation.x = 0.35; // front fork
+  mesh(box(1.3, 0.1, 0.1), 0x455a64, 0, 1.7, -0.8, g);                     // handlebars
+  mesh(ball(0.2), 0xfff59d, 0, 1.35, -1.15, g);
+  mesh(box(0.3, 0.2, 0.1), 0xb71c1c, 0, 1.1, 1.68, g);
+  mesh(box(0.75, 0.9, 0.45), 0x1565c0, 0, 1.9, 0.25, g).rotation.x = -0.3; // rider
+  for (const x of [-0.32, 0.32]) {
+    mesh(box(0.22, 0.8, 0.25), 0x37474f, x, 1.0, 0.25, g);                 // legs
+    mesh(box(0.16, 0.16, 1.0), 0xffcc99, x * 1.5, 1.9, -0.3, g);           // arms
+  }
+  mesh(ball(0.4), 0xffcc99, 0, 2.6, 0, g);
+  painted(ball(0.46), 0, 2.75, 0.08, g);                                   // helmet
+}
+
+{
+  const g = vehicles.truck;
+  mesh(box(2.0, 0.3, 4.8), 0x455a64, 0, 0.85, 0, g);                       // chassis
+  painted(box(2.3, 1.7, 1.5), 0, 1.85, -1.55, g);                          // cab
+  mesh(box(2.0, 0.65, 0.06), 0xb3e5fc, 0, 2.2, -2.32, g);                  // windscreen
+  for (const x of [-1.16, 1.16]) mesh(box(0.06, 0.65, 0.9), 0xb3e5fc, x, 2.2, -1.55, g);
+  painted(box(2.4, 0.15, 3.0), 0, 1.08, 0.9, g);                           // cargo bed
+  for (const x of [-1.14, 1.14]) painted(box(0.12, 0.6, 3.0), x, 1.4, 0.9, g);
+  painted(box(2.4, 0.6, 0.12), 0, 1.4, 2.36, g);                           // tailgate
+  for (const [x, z] of [[-0.45, 0.1], [0.45, 0.9], [-0.35, 1.7]])
+    mesh(cyl(0.4, 0.4, 1.0), 0x8d5524, x, 1.55, z, g).rotation.x = Math.PI / 2; // logs
+  for (const x of [-1.2, 1.2]) for (const z of [-1.55, 0.6, 1.75]) wheel(g, x, z);
+  addLamps(g, 0.8, 0.95, -2.4, 2.45);
+}
+
+let vehicle = 'car';
+function choose(name) {
+  vehicle = name;
+  for (const k in vehicles) vehicles[k].visible = k === name;
+  document.querySelectorAll('#rides button').forEach(b => b.classList.toggle('sel', b.dataset.ride === name));
+}
+car.add(...Object.values(vehicles));
+scene.add(car);
+for (const b of document.querySelectorAll('#rides button')) b.onclick = () => choose(b.dataset.ride);
+choose('car');
+
+const colorBox = document.getElementById('colors');
+[0xe53935, 0x1e88e5, 0xfdd835, 0xec407a, 0x8e24aa, 0x00acc1].forEach((c, i) => {
+  const b = document.createElement('button');
+  b.style.background = '#' + c.toString(16).padStart(6, '0');
+  if (!i) b.className = 'sel';
+  b.onclick = () => {
+    paint.color.setHex(c);
+    colorBox.querySelectorAll('button').forEach(o => o.classList.toggle('sel', o === b));
+  };
+  colorBox.appendChild(b);
+});
+
+/* ---------- stars, apples, rocks, logs ---------- */
+function starGeo() {
+  const s = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 0.45 : 1, a = i * Math.PI / 5 + Math.PI / 2;
+    s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+  }
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: false });
+  g.center();
+  return g;
+}
+const STAR = starGeo();
+const starPaint = new THREE.MeshLambertMaterial({ color: 0xffd600, emissive: 0x886600 });
+function makeThing(type) {
+  const g = new THREE.Group();
+  if (type === 'star') {
+    mesh(STAR, 0xffd600, 0, 1.3, 0, g).material = starPaint;
+  } else if (type === 'apple') {
+    mesh(ball(0.65), 0xe53935, 0, 1.1, 0, g);
+    mesh(cyl(0.06, 0.06, 0.4), 0x5d4037, 0, 1.85, 0, g);
+    mesh(box(0.4, 0.06, 0.22), 0x43a047, 0.22, 1.95, 0, g);
+  } else if (type === 'rock') {
+    mesh(shape(THREE.DodecahedronGeometry, 0.95), 0x90a4ae, 0, 0.6, 0, g);
+  } else {
+    mesh(cyl(0.5, 0.5, 2.6), 0x8d5524, 0, 0.5, 0, g).rotation.z = Math.PI / 2;
+    for (const x of [-1.31, 1.31]) mesh(cyl(0.35, 0.35, 0.05), 0xe0b070, x, 0.5, 0, g).rotation.z = Math.PI / 2;
+  }
+  return g;
+}
+const LANES = [-3.8, 0, 3.8];
+let things = [], nextRow = 0;
+/* Distances: "arrive" is how far you will have driven when something reaches you. */
+let odo = 0, traffic = [], lights = [], nextLight = 150, nextCar = 30;
+const AHEAD = 110, SLOWER = 0.6;                  // other drivers close in at 60% of your speed
+const HALF = { car: 1.8, bus: 2.4, truck: 2.4, bike: 1.5 };
+
+function spawnTraffic() {
+  const type = pick(Object.keys(HALF));
+  const obj = vehicles[type].clone();
+  const color = pick([0x1e88e5, 0xfdd835, 0x43a047, 0xff7043, 0x8e24aa, 0xeceff1]);
+  obj.traverse(o => { if (o.material === paint) o.material = mat(color); });
+  obj.visible = true;
+  const x = pick(LANES);
+  obj.position.set(x + curve(-AHEAD), 0, -AHEAD);
+  scene.add(obj);
+  traffic.push({ obj, type, x, arrive: odo + AHEAD / SLOWER });
+}
+
+function spawnLight() {
+  const g = new THREE.Group();
+  for (const x of [-6.6, 6.6]) mesh(cyl(0.18, 0.18, 5.6), 0x455a64, x, 2.8, 0, g);
+  mesh(box(13.4, 0.22, 0.22), 0x455a64, 0, 5.5, 0, g);
+  mesh(box(12, 0.04, 0.6), 0xffffff, 0, 0.06, 0, g);                       // stop line
+  mesh(box(2.9, 1.1, 0.4), 0x222222, 0, 4.9, 0.1, g);
+  const lamps = [0xff1744, 0xffc400, 0x00e676].map((color, i) => {
+    const m = new THREE.Mesh(ball(0.36), new THREE.MeshBasicMaterial({ fog: false }));
+    m.position.set((i - 1) * 0.9, 4.9, 0.3);
+    g.add(m);
+    return { m, color };
+  });
+  g.position.set(curve(-AHEAD), 0, -AHEAD);
+  scene.add(g);
+  const light = { obj: g, lamps, wait: 0, done: false };
+  setLamp(light, 2);
+  lights.push(light);
+}
+function setLamp(light, on) {
+  light.on = on;                                  // 0 red, 1 yellow, 2 green
+  light.lamps.forEach((l, i) => l.m.material.color.setHex(i === on ? l.color : 0x444444));
+}
+
+function updateRoadRules(dt, move) {
+  odo += move;
+  if (odo >= nextCar) { spawnTraffic(); nextCar = odo + rand(90, 140); }
+  if (odo >= nextLight) { spawnLight(); nextLight = odo + rand(240, 320); }
+}
+
+function updateLight(light, dt, move) {
+  const o = light.obj;
+  o.position.z += move;
+  o.position.x = curve(o.position.z);
+  const z = o.position.z;
+  if (state !== 'play' || light.done) return;
+  if (light.on === 2 && z > -70) { setLamp(light, 1); say('🟡 Get ready...'); }
+  if (light.on === 1 && z > -48) { setLamp(light, 0); say('🔴 STOP! Press SPACE', 2500); tone(440, 0.4, 'square', 0.08); }
+  if (light.on !== 0) return;
+  if (speed < 1.5 && z > -16) {                   // stopped near the line: wait for green
+    if (!light.wait) say('👍 Good stop! Wait...', 2000);
+    light.wait += dt;
+    if (light.wait > 2.5) {
+      setLamp(light, 2);
+      light.done = true;
+      say(stopped ? '🟢 +1 ⭐ Press SPACE to go' : '🟢 GO! +1 ⭐', 2500);
+      addStar();
+    }
+  } else if (z > -1.5) {                          // drove through red
+    light.done = true;
+    stars = Math.max(0, stars - 1);
+    $('stars').textContent = stars;
+    tone(200, 0.5, 'square', 0.1);
+    say('🚨 That was red! -1 ⭐', 2200);
+  }
+}
+
+function addStar() {
+  stars++;
+  $('stars').textContent = stars;
+  tone(880, 0.15); tone(1320, 0.25, 'sine', 0.15, 0.08);
+  if (stars % 10 === 0) {
+    level++;
+    $('level').textContent = level;
+    say('🎉 Super driver! Level ' + level + '!');
+    [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'square', 0.08, i * 0.14));
+    burst(car.position, null, 80);
+  }
+}
+
+function spawnRow() {
+  const arrive = odo + AHEAD;
+  const lanes = [...LANES].sort(() => Math.random() - 0.5);
+  const add = (type, x) => {
+    const obj = makeThing(type);
+    obj.position.set(x + curve(-110), 0, -110);
+    scene.add(obj);
+    things.push({ obj, type, x });
+  };
+  add(Math.random() < 0.75 ? 'star' : 'apple', lanes[0]);
+  const busy = traffic.some(t => Math.abs(t.arrive - arrive) < 20) || Math.abs(nextLight + AHEAD - arrive) < 30
+    || lights.some(l => !l.done && l.obj.position.z < -AHEAD + 30);
+  const inPath = traffic.some(t => t.x === lanes[1] && arrive > t.arrive - 80 && arrive < t.arrive + 20);
+  if (!busy && !inPath && Math.random() < 0.55) add(pick(['rock', 'log']), lanes[1]);
+}
+
+/* ---------- sparkles ---------- */
+let bits = [];
+const bitGeo = box(0.22, 0.22, 0.22);
+function burst(pos, color, n = 16) {
+  for (let i = 0; i < n; i++) {
+    const m = mesh(bitGeo, color || pick([0xff5252, 0x40c4ff, 0xffea00, 0x69f0ae]), pos.x, pos.y + 1.3, pos.z, scene);
+    bits.push({ m, v: new THREE.Vector3(rand(-5, 5), rand(3, 9), rand(-4, 4)), life: 1 });
+  }
+}
+
+/* ---------- sound (made by the computer, no files) ---------- */
+let audio = null, soundOn = true;
+function tone(freq, dur, type = 'sine', vol = 0.15, delay = 0, slide = 0, out = null) {
+  if (!audio || !soundOn) return;
+  const t = audio.currentTime + delay;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.linearRampToValueAtTime(freq + slide, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(out || audio.destination);
+  o.start(t);
+  o.stop(t + dur);
+}
+/* ---------- nature music: breeze, stream, birds and a soft tune ---------- */
+let nature = null;                                // one volume knob for all the background sounds
+function startNature() {
+  if (nature) return;
+  nature = audio.createGain();
+  nature.gain.value = 0;
+  nature.connect(audio.destination);
+  const noise = audio.createBuffer(1, audio.sampleRate * 3, audio.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const flow = (type, freq, vol, waveSpeed, waveSize) => {
+    const src = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain();
+    const wave = audio.createOscillator(), depth = audio.createGain();
+    src.buffer = noise; src.loop = true;
+    filter.type = type; filter.frequency.value = freq;
+    gain.gain.value = vol;
+    wave.frequency.value = waveSpeed; depth.gain.value = waveSize;
+    wave.connect(depth).connect(filter.frequency);                         // makes it rise and fall
+    src.connect(filter).connect(gain).connect(nature);
+    src.start(); wave.start();
+  };
+  flow('lowpass', 420, 0.09, 0.11, 200);                                   // breeze
+  flow('bandpass', 1500, 0.012, 2.3, 350);                                 // little stream
+}
+function chirp() {
+  const base = 2200 + Math.random() * 1400, n = 2 + Math.floor(Math.random() * 4);
+  for (let i = 0; i < n; i++) tone(base, 0.09, 'sine', 0.05, i * 0.12, pick([700, -500, 900]), nature);
+}
+const NOTES = [392, 440, 523, 587, 659, 784];     // gentle five-note scale
+let beat = 0, step = 2;
+setInterval(() => {
+  if (!nature) return;
+  const on = soundOn && state === 'play';
+  nature.gain.setTargetAtTime(on ? 1 : 0, audio.currentTime, 0.3);
+  if (!on) return;
+  if (Math.random() < 0.3) chirp();
+  if (beat % 2 === 0) {                                                    // flute-like melody
+    step = Math.max(0, Math.min(NOTES.length - 1, step + pick([-2, -1, 1, 2])));
+    tone(NOTES[step], 1.3, 'sine', 0.06, 0, 0, nature);
+  }
+  if (beat % 8 === 0) for (const f of [131, 196]) tone(f, 4, 'sine', 0.05, 0, 0, nature);
+  beat++;
+}, 550);
+
+/* ---------- game state and controls ---------- */
+let state = 'menu', stars = 0, apples = 0, level = 1, carX = 0, speed = 14, slowed = 0, boost = 0, msgTimer;
+const keys = {};
+const $ = id => document.getElementById(id);
+
+function say(text, ms = 1400) {
+  $('msg').textContent = text;
+  $('msg').style.opacity = 1;
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => $('msg').style.opacity = 0, ms);
+}
+function honk() {
+  if (state !== 'play') return;
+  tone(330, 0.3, 'square', 0.1); tone(415, 0.3, 'square', 0.1);
+  for (const a of animals) {
+    const z = a.item.obj.position.z;
+    if (z < 5 && z > -45) a.jump = 1;
+  }
+}
+let stopped = false;                             // SPACE or the 🛑 button switches this
+function setStopped(value) {
+  stopped = value;
+  $('slow').textContent = stopped ? '▶️' : '🛑';
+  $('slow').style.background = stopped ? '#43a047' : '';
+}
+function toggleStop() {
+  if (state !== 'play') return;
+  setStopped(!stopped);
+  say(stopped ? '🛑 Stop' : '🟢 Go!', 900);
+}
+function togglePause() {
+  if (state === 'play') { state = 'pause'; say(''); $('pause').textContent = '▶️'; }
+  else if (state === 'pause') { state = 'play'; $('pause').textContent = '⏸️'; }
+}
+$('start').onclick = () => {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  startNature();
+  $('menu').classList.add('hide');
+  state = 'play';
+  say("Let's go! 🚗");
+  document.activeElement.blur();
+};
+$('pause').onclick = e => { togglePause(); e.currentTarget.blur(); };
+$('sound').onclick = e => {
+  soundOn = !soundOn;
+  e.currentTarget.textContent = soundOn ? '🔊' : '🔇';
+  e.currentTarget.blur();
+};
+
+const KEYMAP = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'go', w: 'go', ArrowDown: 'slow', s: 'slow' };
+const keyName = e => KEYMAP[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+addEventListener('keydown', e => {
+  if (keyName(e)) { keys[keyName(e)] = true; e.preventDefault(); }
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) toggleStop(); }
+  if (e.key.toLowerCase() === 'h' && !e.repeat) honk();
+  if (keyName(e) === 'go' && stopped) setStopped(false);
+  if (e.key.toLowerCase() === 'p' && !e.repeat) togglePause();
+});
+addEventListener('keyup', e => { if (keyName(e)) keys[keyName(e)] = false; });
+addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
+$('slow').onpointerdown = toggleStop;
+for (const id of ['left', 'right', 'go']) {
+  const b = $(id);
+  b.onpointerdown = e => { b.setPointerCapture(e.pointerId); if (id === 'go') setStopped(false); keys[id] = true; b.classList.add('on'); };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => { keys[id] = false; b.classList.remove('on'); };
+}
+$('honk').onpointerdown = honk;
+addEventListener('contextmenu', e => e.preventDefault());
+
+function collect(t) {
+  if (t.type === 'star') {
+    burst(t.obj.position, 0xffd600);
+    addStar();
+  } else {
+    apples++;
+    $('apples').textContent = apples;
+    tone(600, 0.2, 'triangle', 0.25, 0, 400);
+    burst(t.obj.position, 0xff5252);
+    say(pick(['Yummy! 🍎', 'Great! 👍', 'Wow! 🌟']));
+  }
+}
+
+/* ---------- crash and restart ---------- */
+function crash() {
+  state = 'crash';
+  speed = 0;
+  slowed = 0.9;                                                            // shakes the car
+  tone(160, 0.6, 'sawtooth', 0.15, 0, -100);
+  burst(car.position, null, 30);
+  say('Crash! 💥');
+  $('score').textContent = 'You got ⭐ ' + stars + ' and 🍎 ' + apples;
+  setTimeout(() => $('crash').classList.remove('hide'), 900);
+}
+function restart() {
+  for (const t of things) scene.remove(t.obj);
+  for (const b of bits) scene.remove(b.m);
+  for (const t of [...traffic, ...lights]) scene.remove(t.obj);
+  things = []; bits = []; traffic = []; lights = [];
+  odo = 0; nextLight = 150; nextCar = 30;
+  stars = apples = carX = camX = slowed = nextRow = 0;
+  level = 1;
+  speed = 14;
+  $('stars').textContent = $('apples').textContent = 0;
+  $('level').textContent = 1;
+  Object.keys(keys).forEach(k => keys[k] = false);
+  setStopped(false);
+  $('crash').classList.add('hide');
+  state = 'play';
+  say("Let's go! 🚗");
+}
+$('again').onclick = e => { e.currentTarget.blur(); restart(); };
+
+$('change').onclick = e => {
+  e.currentTarget.blur();
+  restart();
+  state = 'menu';
+  say('');
+  $('menu').classList.remove('hide');
+};
+
+/* ---------- main loop ---------- */
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+let camX = 0;
+const clock = new THREE.Clock();
+let time = 0;
+function update(dt) {
+  time += dt;
+  const playing = state === 'play';
+  slowed = Math.max(0, slowed - dt);
+  let target = state === 'menu' ? 6 : Math.min(14 + level * 2, 28);        // a little faster each level
+  if (playing && keys.go) target *= 1.6;
+  if (playing && (keys.slow || stopped)) target = 0;
+  if (state === 'crash') target = 0;                                       // stop after an accident
+  speed += (target - speed) * ease(playing && (keys.slow || stopped) ? 7 : 3, dt);
+  const move = speed * dt;
+
+  bend = Math.sin(time * 0.17) * 16;
+  for (const r of ribbons) {
+    const p = r.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setX(i, r.userData.baseX[i] + curve(p.getZ(i)));
+    p.needsUpdate = true;
+  }
+
+  const steer = playing ? (keys.right ? 1 : 0) - (keys.left ? 1 : 0) : 0;
+  carX = Math.max(-4.6, Math.min(4.6, carX + steer * 9 * dt));
+  car.position.x = carX;
+  car.position.y = Math.abs(Math.sin(time * 9)) * 0.05 + (slowed ? Math.abs(Math.sin(time * 25)) * 0.2 : 0);
+  car.rotation.y += (-steer * 0.22 - car.rotation.y) * ease(8, dt);
+  for (const w of wheels) w.rotation.x -= move / 0.52;
+  car.rotation.z = vehicle === 'bike' ? -steer * 0.3 : 0;                  // bikes lean into turns
+
+  for (const s of scroll) {
+    s.obj.position.z += move;
+    if (s.obj.position.z - s.size > 14) s.obj.position.z -= LOOP;   // butterflies come round again
+    s.obj.position.x = s.x + curve(s.obj.position.z);
+    s.obj.visible = s.obj.position.z + s.size > -175;                      // only draw what is near
+  }
+  moveScenery(move);
+  for (const b of bands) {
+    if (!b.item.obj.visible) continue;
+    const p = b.geo.attributes.position, z0 = b.item.obj.position.z;
+    b.item.obj.position.x = 0;
+    for (let i = 0; i < p.count; i++) p.setX(i, b.baseX[i] + curve(z0 + p.getZ(i)));
+    p.needsUpdate = true;
+  }
+  for (const m of movers) m.fn(m.obj, time + m.p, m.p);
+  for (const a of animals) {
+    a.jump = Math.max(0, a.jump - dt);
+    a.item.obj.position.y = a.jump ? Math.abs(Math.sin(a.jump * Math.PI * 2)) * 2 : Math.abs(Math.sin(time * 3 + a.phase)) * 0.25;
+  }
+  for (const b of butterflies) {
+    b.item.x = b.homeX + Math.sin(time + b.phase) * 2;
+    const f = Math.sin(time * 16 + b.phase);
+    b.wings[0].rotation.z = -f;
+    b.wings[1].rotation.z = f;
+  }
+  for (const c of clouds) { c.position.x += dt * 1.5; if (c.position.x > 130) c.position.x = -130; }
+
+  if (playing) updateRoadRules(dt, move);
+  for (const l of lights) updateLight(l, dt, move);
+  lights = lights.filter(l => l.obj.position.z < 14 || !scene.remove(l.obj));
+  traffic = traffic.filter(t => {
+    const o = t.obj;
+    o.position.z += move * SLOWER;
+    o.position.x = t.x + curve(o.position.z);
+    const reach = HALF[vehicle] + HALF[t.type] - 0.3;
+    if (state === 'play' && Math.abs(o.position.z) < reach && Math.abs(o.position.x - carX) < (vehicle === 'bike' || t.type === 'bike' ? 1.5 : 2.1)) crash();
+    if (o.position.z > 16) { scene.remove(o); return false; }
+    return true;
+  });
+
+  if (playing) {
+    nextRow -= move;
+    if (nextRow <= 0) { spawnRow(); nextRow = 20; }
+  }
+  things = things.filter(t => {
+    const o = t.obj;
+    o.position.z += move;
+    o.position.x = t.x + curve(o.position.z);
+    const good = t.type === 'star' || t.type === 'apple';
+    if (good) o.rotation.y += dt * 2.5;
+    if (state === 'play' && !t.done && Math.abs(o.position.z) < 1.8 && Math.abs(o.position.x - carX) < (good ? 2 : 1.7)) {
+      t.done = true;
+      if (good) { collect(t); scene.remove(o); return false; }
+      crash();                                                             // stop, then start again
+    }
+    if (o.position.z > 14) { scene.remove(o); return false; }
+    return true;
+  });
+
+  bits = bits.filter(b => {
+    b.life -= dt;
+    b.v.y -= 14 * dt;
+    b.m.position.addScaledVector(b.v, dt);
+    b.m.rotation.x += dt * 8;
+    if (b.life <= 0) scene.remove(b.m);
+    return b.life > 0;
+  });
+
+  camX += (carX - camX) * ease(6, dt);                                     // camera glides after the car
+  const tall = vehicle === 'bus' || vehicle === 'truck';                   // look over the top of big ones
+  camera.position.set(camX * 0.6, tall ? 7.2 : 5.5, tall ? 12 : 10);
+  camera.lookAt(camX * 0.4 + curve(-30), 1.2, -12);
+  const wide = camera.aspect < 1 ? 80 : 62;
+  const fov = wide + Math.max(0, Math.min(speed - 18, 16)) * 0.6;          // wider view = feels faster
+  if (Math.abs(fov - camera.fov) > 0.05) {
+    camera.fov += (fov - camera.fov) * ease(4, dt);
+    camera.updateProjectionMatrix();
+  }
+}
+function showSpeed() {
+  const kmh = state === 'menu' ? 0 : Math.round(speed * 3);
+  const part = Math.min(kmh / 120, 1);
+  $('kmh').textContent = kmh;
+  $('needle').setAttribute('transform', 'rotate(' + (part * 240 - 120) + ' 60 50)');
+  $('arc').setAttribute('stroke-dasharray', part * 100 + ' 100');
+}
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (state !== 'pause') update(dt);
+  showSpeed();
+  renderer.render(scene, camera);
+}
+frame();
+</script>
+</body>
+</html>
