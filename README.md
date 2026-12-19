@@ -1,6 +1,8 @@
 # Kids' driving games
 
-3D games for children aged 6 to 8. They run in a web browser and need no install or internet.
+3D games for children aged 6 to 8. They run in a web browser with nothing to install.
+
+**Play online: https://rithikhafashion.github.io/kids-games/**
 
 | Game | Open this file | What the child does |
 |---|---|---|
@@ -8,7 +10,7 @@
 | ABC Forest Drive | `abc-forest-drive/index.html` | Drives into the letters A to Z in order, with a picture word for each |
 
 ## How to play
-Download the whole folder and double-click `index.html`. Keep `three.min.js` next to it.
+Use the link above, or to play without internet, download the whole repo and double-click `index.html`.
 
 | Action | Key |
 |---|---|
