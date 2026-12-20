@@ -45,6 +45,11 @@
   #meter { top:74px !important; left:12px !important; transform:none !important; width:104px !important; }
   @media (max-width:900px) { #lesson { top:190px; width:70vw; } }
   .hide { display:none !important; }
+  @media (max-width:600px) {                       /* phones: small buttons stacked above the arrows */
+    #go, #honk, #slow { width:60px; height:60px; font-size:28px; right:12px; }
+    #go { bottom:128px; } #honk { bottom:200px; } #slow { bottom:272px; }
+    .hud { gap:6px; } .pill { font-size:18px; border-width:3px; padding:4px 10px; }
+    .small { gap:6px; } .small button { width:42px; height:42px; font-size:20px; } }
 </style>
 </head>
 <body>

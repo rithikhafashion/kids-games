@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Jungle Fruit Walk</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; user-select:none; -webkit-user-select:none; touch-action:none; }
+  body { overflow:hidden; font-family:"Comic Sans MS","Chalkboard SE",cursive; background:#1f4d34; }
+  canvas { display:block; }
+  .hud { position:fixed; top:12px; left:12px; display:flex; gap:10px; flex-wrap:wrap; max-width:calc(100% - 160px); }
+  .pill { background:#fffdf0; border:4px solid #33691e; border-radius:40px; padding:4px 18px; font-size:26px; font-weight:bold; color:#2e5b1f; }
+  button { font-family:inherit; font-weight:bold; cursor:pointer; border:4px solid #fff; box-shadow:0 6px 0 rgba(0,0,0,.3); }
+  button:active, button.on { transform:translateY(4px); box-shadow:0 2px 0 rgba(0,0,0,.3); }
+  .small { position:fixed; top:12px; right:12px; display:flex; gap:10px; }
+  .small button { width:56px; height:56px; border-radius:50%; font-size:26px; background:#fff; }
+  .ctl { position:fixed; bottom:18px; width:92px; height:92px; border-radius:50%; font-size:42px; color:#fff; background:#ff8f00; }
+  #left { left:18px; } #right { left:128px; }
+  #go { right:18px; background:#43a047; } #call { right:128px; background:#8e24aa; }
+  #slow { right:18px; bottom:126px; background:#e53935; }
+  #msg { position:fixed; top:18%; width:100%; text-align:center; font-size:clamp(32px,7vw,60px); font-weight:bold; color:#fff;
+         text-shadow:0 0 8px #bf360c, 3px 3px 0 #bf360c; pointer-events:none; opacity:0; transition:opacity .3s; }
+  .screen { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(5,35,15,.4); }
+  .card { background:#fffdf0; border:8px solid #33691e; border-radius:30px; padding:20px 30px; text-align:center; max-width:92vw; max-height:94vh; overflow:auto; touch-action:pan-y; }
+  h1 { color:#e65100; font-size:clamp(30px,6vw,50px); }
+  p { font-size:20px; color:#33691e; margin:8px 0; }
+  #animals button { width:150px; margin:6px 8px; padding:6px; font-size:66px; border-radius:26px; background:#e8f5e9; }
+  #animals span { display:block; font-size:22px; color:#33691e; }
+  #animals button.sel { border-color:#222; background:#ffe082; }
+  #start { margin-top:10px; font-size:34px; padding:10px 46px; border-radius:50px; background:#43a047; color:#fff; }
+  @media (max-height:640px) { .card { padding:8px 20px; } .card p { margin:2px 0; font-size:17px; } h1 { font-size:32px; }
+    #animals button { font-size:42px; width:120px; } #start { font-size:28px; margin-top:4px; }
+    .ctl { width:76px; height:76px; font-size:34px; } #right { left:108px; } #call { right:108px; } #slow { bottom:108px; } }
+  .hide { display:none !important; }
+  @media (max-width:600px) {                       /* phones: small buttons stacked above the arrows */
+    #go, #call, #slow { width:60px; height:60px; font-size:28px; right:12px; }
+    #go { bottom:128px; } #call { bottom:200px; } #slow { bottom:272px; }
+    .hud { gap:6px; } .pill { font-size:18px; border-width:3px; padding:4px 10px; }
+    .small { gap:6px; } .small button { width:42px; height:42px; font-size:20px; } }
+</style>
+</head>
+<body>
+<div class="hud">
+  <div class="pill">🧺 <span id="total">0</span></div>
+  <div class="pill">🍌 <span id="banana">0</span></div>
+  <div class="pill">🥭 <span id="mango">0</span></div>
+  <div class="pill">🍎 <span id="apple">0</span></div>
+  <div class="pill">🍊 <span id="orange">0</span></div>
+</div>
+<div class="small">
+  <button id="home" title="Change animal">🏠</button>
+  <button id="sound" title="Sound on/off">🔊</button>
+  <button id="pause" title="Pause">⏸️</button>
+</div>
+<div id="msg"></div>
+<button class="ctl" id="left">⬅</button>
+<button class="ctl" id="right">➡</button>
+<button class="ctl" id="call">📣</button>
+<button class="ctl" id="go">⚡</button>
+<button class="ctl" id="slow">🛑</button>
+
+<div class="screen" id="menu">
+  <div class="card">
+    <h1>🌴 Jungle Fruit Walk 🌴</h1>
+    <p>Walk the jungle path and pluck the hanging fruits!</p>
+    <p>⬅ ➡ move &nbsp; ⬆ run &nbsp; SPACE stop / go &nbsp; H call</p>
+    <p><b>Who do you want to be?</b></p>
+    <div id="animals">
+      <button data-animal="elephant">🐘<span>Elephant</span></button>
+      <button data-animal="lion">🦁<span>Lion</span></button>
+    </div>
+    <button id="start">▶ PLAY</button>
+  </div>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+if (!window.THREE) {
+  document.querySelector('.card').innerHTML = '<h1>Oops!</h1><p>Keep <b>three.min.js</b> in the same folder as this page.</p>';
+  throw new Error('three.min.js missing');
+}
+
+/* ---------- basic scene ---------- */
+const HAZE = 0x3f7a55;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(HAZE);
+scene.fog = new THREE.Fog(HAZE, 18, 105);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 300);
+const touch = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 1 ? 76 : 60;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+dispatchEvent(new Event('resize'));
+
+scene.add(new THREE.HemisphereLight(0xeaffd8, 0x35542c, 0.85));
+const sunLight = new THREE.DirectionalLight(0xffefc0, 0.6);
+sunLight.position.set(8, 20, 9);
+scene.add(sunLight);
+
+/* ---------- the winding path: every material bends its far end ---------- */
+const bend = { value: 0 };
+const curve = z => bend.value * Math.pow(Math.min(z + 4, 0) / 100, 2);
+function bendable(material) {
+  material.onBeforeCompile = s => {
+    s.uniforms.uBend = bend;
+    s.vertexShader = 'uniform float uBend;\n' + s.vertexShader.replace('#include <project_vertex>', `
+      vec4 wp = modelMatrix * vec4(transformed, 1.0);
+      float k = min(wp.z + 4.0, 0.0) / 100.0;
+      wp.x += uBend * k * k;
+      vec4 mvPosition = viewMatrix * wp;
+      gl_Position = projectionMatrix * mvPosition;`);
+  };
+  return material;
+}
+
+/* ---------- helpers ---------- */
+const mats = {};
+const mat = c => mats[c] || (mats[c] = bendable(new THREE.MeshLambertMaterial({ color: c })));
+function mesh(geo, color, x = 0, y = 0, z = 0, parent) {
+  const m = new THREE.Mesh(geo, mat(color));
+  m.position.set(x, y, z);
+  m.frustumCulled = false;
+  if (parent) parent.add(m);
+  return m;
+}
+const geos = {};                                 // every shape is built once, then reused
+const shape = (Type, ...args) => geos[Type.name + args] || (geos[Type.name + args] = new Type(...args));
+const box = (w, h, d) => shape(THREE.BoxGeometry, w, h, d);
+const ball = (r, s = 12) => shape(THREE.SphereGeometry, r, s, s);
+const cyl = (a, b, h, s = 8) => shape(THREE.CylinderGeometry, a, b, h, s);
+const cone = (r, h, s = 6) => shape(THREE.ConeGeometry, r, h, s);
+const lump = r => shape(THREE.IcosahedronGeometry, r, 0);
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const UP = new THREE.Vector3(0, 1, 0);
+const group = (parent, x = 0, y = 0, z = 0) => {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  parent.add(g);
+  return g;
+};
+
+/* ---------- ground and path ---------- */
+function ribbon(width, offset, color, y) {
+  const geo = new THREE.PlaneGeometry(width, 240, 1, 80);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(offset, y, -100);
+  return mesh(geo, color, 0, 0, 0, scene);
+}
+ribbon(120, 0, 0x2f6b2c, 0);
+ribbon(5.6, 0, 0x4e5d28, 0.01);                   // mossy edge
+ribbon(4.4, 0, 0x9a6f43, 0.02);                   // the narrow path
+ribbon(1.6, 0, 0xa87d4f, 0.03);                   // worn middle
+
+/* ---------- jungle scenery, made as blocks that repeat ----------
+   Each block is many small shapes glued into one mesh, so it draws fast. */
+const LENGTH = 22;
+const LEAVES = [0x1b5e20, 0x2e7d32, 0x388e3c, 0x43a047, 0x558b2f, 0x0f4d24, 0x7cb342];
+const BARK = [0x5d4037, 0x4e342e, 0x6d4c41];
+const scenery = bendable(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+
+function builder() {
+  const pos = [], norm = [], col = [];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  const p = new THREE.Vector3(), s = new THREE.Vector3(), color = new THREE.Color();
+  function add(geo, hex, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    m.compose(p.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz, 'YXZ')), s.set(sx, sy, sz));
+    g.applyMatrix4(m);
+    color.setHex(hex);
+    const a = g.attributes.position.array, n = g.attributes.normal.array;
+    for (let i = 0; i < a.length; i += 3) {
+      pos.push(a[i], a[i + 1], a[i + 2]);
+      norm.push(n[i], n[i + 1], n[i + 2]);
+      col.push(color.r, color.g, color.b);
+    }
+    g.dispose();
+  }
+  function done() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return g;
+  }
+  return { add, done };
+}
+
+// one long pointed leaf, drooping from its stem at (x, y, z)
+const leafGeo = (() => {
+  const g = new THREE.BufferGeometry();
+  const v = [0,0,0, -0.22,0.12,0.45, 0,0.18,0.5,   0,0,0, 0,0.18,0.5, 0.22,0.12,0.45,
+             -0.22,0.12,0.45, 0,-0.12,1.2, 0,0.18,0.5,   0,0.18,0.5, 0,-0.12,1.2, 0.22,0.12,0.45];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  g.computeVertexNormals();
+  return g;
+})();
+
+function fern(b, x, z, size) {
+  const c = pick(LEAVES);
+  for (let i = 0; i < 7; i++) b.add(leafGeo, c, x, 0.3 * size, z, -rand(0.2, 0.8), i * 0.9 + rand(0, 0.4), 0, size);
+}
+function bigLeaf(b, x, z) {                       // banana-leaf plant
+  const h = rand(1.2, 2.8), c = pick(LEAVES);
+  b.add(cyl(0.07, 0.12, 1), 0x558b2f, x, h / 2, z, 0, 0, 0, 1, h, 1);
+  for (let i = 0; i < 5; i++) b.add(leafGeo, c, x, h, z, -rand(0.1, 0.9), i * 1.26 + rand(0, 0.5), 0, 1.9, 1.6, 1.6);
+}
+function bush(b, x, z, r) {
+  for (let i = 0; i < 3; i++) b.add(lump(1), pick(LEAVES), x + rand(-r, r), r * rand(0.4, 0.8), z + rand(-r, r), rand(0, 3), rand(0, 3), 0, r * rand(0.7, 1));
+}
+function trunk(b, x, z) {
+  const h = rand(11, 17), r = rand(0.28, 0.55), c = pick(BARK), lean = rand(-0.08, 0.08);
+  b.add(cyl(0.75, 1, 1, 7), c, x, h / 2, z, 0, 0, lean, r, h, r);
+  for (let i = 0; i < 4; i++) {                   // roots
+    const a = i * 1.6 + rand(0, 1);
+    b.add(cone(0.3, 1.4, 4), c, x + Math.cos(a) * r, 0.5, z + Math.sin(a) * r, Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5);
+  }
+  for (let i = 0; i < 4; i++) b.add(lump(1), pick(LEAVES), x + rand(-2, 2), h + rand(-2.5, 0.5), z + rand(-2, 2), rand(0, 3), rand(0, 3), 0, rand(1.6, 3));
+  for (let y = 1; y < h * 0.6; y += rand(0.6, 1.3))              // creepers up the trunk
+    b.add(lump(1), pick(LEAVES), x + rand(-r, r), y, z + r, rand(0, 3), 0, 0, rand(0.18, 0.35));
+}
+function vine(b, x, y, z, length) {
+  b.add(cyl(0.03, 0.03, 1, 4), 0x4a6b23, x, y - length / 2, z, 0, 0, 0, 1, length, 1);
+  for (let d = 0.3; d < length; d += 0.55) b.add(leafGeo, pick(LEAVES), x, y - d, z, 0.5, rand(0, 6.3), 0, 0.45);
+}
+function flower(b, x, z) {
+  const c = pick([0xff4081, 0xffeb3b, 0xff7043, 0xba68c8, 0xffffff]);
+  const y = rand(0.35, 0.8);
+  b.add(cyl(0.025, 0.025, 1, 4), 0x33691e, x, y / 2, z, 0, 0, 0, 1, y, 1);
+  for (let i = 0; i < 5; i++) b.add(ball(0.09, 5), c, x + Math.cos(i * 1.26) * 0.12, y, z + Math.sin(i * 1.26) * 0.12);
+  b.add(ball(0.08, 5), 0xffc107, x, y + 0.05, z);
+}
+function mushrooms(b, x, z) {
+  for (let i = 0; i < 3; i++) {
+    const px = x + rand(-0.4, 0.4), pz = z + rand(-0.4, 0.4), h = rand(0.2, 0.45);
+    b.add(cyl(0.07, 0.1, 1, 6), 0xfff3e0, px, h / 2, pz, 0, 0, 0, 1, h, 1);
+    b.add(cone(0.26, 0.22, 8), pick([0xe53935, 0xff8f00]), px, h + 0.08, pz);
+  }
+}
+
+function block(extra) {
+  const b = builder();
+  for (const side of [-1, 1]) {
+    const at = (a, c) => side * rand(a, c);
+    for (let z = 0; z > -LENGTH; z -= 1.1) {
+      fern(b, at(2.7, 3.6), z - rand(0, 1), rand(0.6, 1.1));                  // right beside the path
+      bush(b, at(4.2, 6), z - rand(0, 1), rand(0.6, 1.2));
+      if (Math.random() < 0.5) bigLeaf(b, at(3.8, 6.5), z);
+      if (Math.random() < 0.3) flower(b, at(2.5, 3.2), z);
+    }
+    for (let z = -2; z > -LENGTH; z -= 3.6) trunk(b, at(4, 7.5), z + rand(-1, 1));
+    for (let i = 0; i < 7; i++) trunk(b, at(9, 20), -rand(0, LENGTH));
+    for (let i = 0; i < 22; i++) bush(b, at(7, 22), -rand(0, LENGTH), rand(1.2, 2.8));   // thick green wall
+    for (let i = 0; i < 6; i++) vine(b, at(2.6, 6), rand(8, 11), -rand(0, LENGTH), rand(2, 6));
+    mushrooms(b, at(2.6, 3.4), -rand(0, LENGTH));
+  }
+  for (let z = -3; z > -LENGTH; z -= 7) {          // leafy roof high over the path
+    const y = rand(9, 10.5);
+    b.add(cyl(0.16, 0.22, 11, 6), pick(BARK), 0, y, z, 0, 0, Math.PI / 2 + rand(-0.08, 0.08));
+    for (let x = -5; x <= 5; x += 1.3) b.add(lump(1), pick(LEAVES), x, y + rand(0.3, 1.4), z + rand(-1.5, 1.5), rand(0, 3), rand(0, 3), 0, rand(0.8, 1.6), rand(0.4, 0.8), rand(0.8, 1.6));
+    for (const side of [-1, 1]) vine(b, side * rand(2.4, 4.5), y, z, rand(2, 4.5));
+  }
+  for (let i = 0; i < 26; i++)                    // pebbles and fallen leaves on the path
+    b.add(lump(1), pick([0x8d8d7a, 0x6d8b3a, 0xb9935f]), rand(-2.1, 2.1), 0.03, -rand(0, LENGTH), 0, rand(0, 3), 0, rand(0.05, 0.14), 0.03, rand(0.05, 0.18));
+  if (extra) extra(b);
+  return b.done();
+}
+
+function stream(b) {                              // shallow water with stepping stones
+  b.add(box(60, 0.02, 4.2), 0xc7b07a, 0, 0.035, -11);
+  b.add(box(60, 0.02, 3), 0x29a7d8, 0, 0.05, -11);
+  for (let i = 0; i < 24; i++) b.add(box(1, 0.01, 0.07), 0xd6f4ff, rand(-14, 14), 0.07, -11 + rand(-1.2, 1.2), 0, 0, 0, rand(0.3, 1));
+  for (let x = -1.6; x <= 1.6; x += 0.8) for (const z of [-11.6, -10.4])
+    b.add(lump(0.42), pick([0x90a4ae, 0x78909c]), x + rand(-0.2, 0.2), 0.04, z + rand(-0.2, 0.2), 0, rand(0, 3), 0, 1, 0.3, 1);
+}
+function ruins(b) {                               // an old stone gate over the path
+  const stone = () => pick([0x9e9e8a, 0x8a8c78, 0xa7a48f]);
+  for (const x of [-3.2, 3.2]) for (let y = 0.45; y < 6.2; y += 0.9) b.add(box(1.1, 0.86, 1.1), stone(), x, y, -10, 0, rand(-0.12, 0.12), 0);
+  for (let x = -3.6; x <= 3.6; x += 1.2) b.add(box(1.16, 0.9, 1.2), stone(), x, 6.6, -10, 0, rand(-0.08, 0.08), 0);
+  for (let i = 0; i < 16; i++) b.add(lump(1), pick(LEAVES), rand(-4, 4), rand(6.8, 7.4), -10 + rand(-0.5, 0.5), rand(0, 3), 0, 0, rand(0.25, 0.55));
+  for (const x of [-2.4, -1.6, 2, 2.6]) vine(b, x, 6.2, -9.4, rand(0.6, 1.8));
+}
+
+const plain = [block(), block(), block(), block()];
+const special = [block(stream), block(ruins)];
+const blocks = [];
+let built = 0;
+const nextGeo = () => ++built % 5 === 0 ? special[(built / 5) % 2] : pick(plain);
+for (let i = 0; i < 8; i++) {
+  const m = new THREE.Mesh(nextGeo(), scenery);
+  m.position.z = LENGTH - i * LENGTH;
+  m.frustumCulled = false;
+  scene.add(m);
+  blocks.push(m);
+}
+
+/* ---------- sunbeams, butterflies, parrots, monkeys ---------- */
+const drifting = [];                              // things that come towards you and then start again
+const LOOP = 160;
+const beamMat = bendable(new THREE.MeshBasicMaterial({ color: 0xfff5b0, transparent: true, opacity: 0.09, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+for (let i = 0; i < 9; i++) {
+  const m = new THREE.Mesh(shape(THREE.CylinderGeometry, 0.25, 1.4, 14, 10, 1, true), beamMat);
+  m.position.set(pick([-1, 1]) * rand(2, 7), 6, -i * LOOP / 9);
+  m.rotation.z = 0.35;
+  m.frustumCulled = false;
+  scene.add(m);
+  drifting.push({ obj: m });
+}
+
+function wingPair(parent, color, w, d) {
+  return [-1, 1].map(s => {
+    const pivot = group(parent);
+    mesh(box(w, 0.03, d), color, s * w / 2, 0, 0, pivot);
+    return pivot;
+  });
+}
+const flyers = [];
+for (let i = 0; i < 22; i++) {
+  const g = group(scene, rand(-3.5, 3.5), rand(1, 3.5), rand(-LOOP + 14, 0));
+  const wings = wingPair(g, pick([0xff4081, 0x40c4ff, 0xffea00, 0xe040fb]), 0.25, 0.25);
+  const item = { obj: g, wings, x: g.position.x, y: g.position.y, speed: 14, phase: rand(0, 6) };
+  drifting.push(item); flyers.push(item);
+}
+for (let i = 0; i < 5; i++) {                     // parrots
+  const g = group(scene, 0, 0, -i * LOOP / 5 - 20);
+  const c = pick([0xe53935, 0x00c853, 0x2979ff]);
+  mesh(ball(0.3, 8), c, 0, 0, 0, g).scale.set(0.8, 0.8, 1.4);
+  mesh(ball(0.2, 8), c, 0, 0.18, -0.4, g);
+  mesh(cone(0.09, 0.22), 0xffb300, 0, 0.14, -0.64, g).rotation.x = -Math.PI / 2;
+  mesh(box(0.14, 0.04, 0.8), 0xffd600, 0, 0, 0.7, g);
+  const wings = wingPair(g, c, 0.75, 0.4);
+  const item = { obj: g, wings, x: rand(-2, 2), y: rand(4.5, 6), speed: 6, phase: rand(0, 6) };
+  drifting.push(item); flyers.push(item);
+}
+const monkeys = [];
+for (let i = 0; i < 6; i++) {
+  const side = i % 2 ? 1 : -1;
+  const g = group(scene, side * rand(3, 3.5), 8.5, -i * LOOP / 6 - 12);       // swings from here
+  const fur = 0x8d5a34, skin = 0xffcc99;
+  mesh(cyl(0.04, 0.04, 4.2, 4), 0x4a6b23, 0, -2.1, 0, g);
+  const m = group(g, 0, -5, 0);
+  mesh(ball(0.55), fur, 0, 0, 0, m).scale.set(0.9, 1.1, 0.8);
+  mesh(ball(0.45), fur, 0, 0.85, 0.1, m);
+  mesh(ball(0.32), skin, 0, 0.78, 0.36, m);
+  for (const s of [-1, 1]) {
+    mesh(ball(0.18, 8), skin, s * 0.46, 0.95, 0.1, m);
+    mesh(ball(0.06, 6), 0x111111, s * 0.14, 0.9, 0.66, m);
+    mesh(cyl(0.1, 0.1, 0.9), fur, s * 0.45, -0.55, 0.2, m).rotation.z = s * 0.5;
+  }
+  mesh(cyl(0.1, 0.1, 1.1), fur, 0.2, 0.75, 0, m).rotation.z = -0.2;           // arm holding the vine
+  mesh(shape(THREE.TorusGeometry, 0.4, 0.08, 6, 14, 4.5), fur, -0.55, -0.55, -0.2, m);   // curly tail
+  g.rotation.y = -side * 0.6;
+  const item = { obj: g, phase: rand(0, 6), jump: 0 };
+  drifting.push(item); monkeys.push(item);
+}
+
+/* ---------- the elephant and the lion ---------- */
+const player = group(scene);
+const blob = new THREE.Mesh(shape(THREE.CircleGeometry, 1.2, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }));
+blob.rotation.x = -Math.PI / 2;
+blob.position.y = 0.05;
+player.add(blob);
+
+function leg(parent, x, y, z, r, color, foot) {
+  const hip = group(parent, x, y, z);
+  mesh(cyl(r, r * 0.9, y - 0.15), color, 0, -(y - 0.15) / 2, 0, hip);
+  mesh(cyl(r * 1.1, r * 1.15, 0.2), foot, 0, -y + 0.1, -0.03, hip);
+  return hip;
+}
+const eye = (parent, x, y, z, r = 0.1) => {
+  mesh(ball(r, 8), 0xffffff, x, y, z, parent);
+  mesh(ball(r * 0.65, 8), 0x111111, x * 1.04, y, z - r * 0.55, parent);
+};
+
+// both animals face forward, which is -z
+const elephant = (() => {
+  const g = group(player), body = group(g);
+  const skin = 0x9aa3ad, dark = 0x848d97, pink = 0xe8a9b0;
+  mesh(ball(1, 16), skin, 0, 1.75, 0.2, body).scale.set(1.02, 0.98, 1.25);
+  const legs = [[-0.6, -0.45], [0.6, -0.45], [-0.6, 0.9], [0.6, 0.9]].map(([x, z]) => leg(body, x, 1.45, z, 0.32, skin, dark));
+  const head = group(body, 0, 2.4, -1.05);
+  mesh(ball(0.72, 16), skin, 0, 0, 0, head);
+  const ears = [-1, 1].map(s => {
+    const pivot = group(head, s * 0.55, 0.1, 0.15);
+    mesh(ball(0.7), skin, s * 0.5, 0, 0, pivot).scale.set(0.95, 1.1, 0.14);
+    mesh(ball(0.55), pink, s * 0.5, 0, -0.06, pivot).scale.set(0.9, 1.05, 0.12);
+    pivot.rotation.y = -s * 0.25;
+    return pivot;
+  });
+  for (const s of [-1, 1]) {
+    eye(head, s * 0.3, 0.18, -0.63);
+    mesh(cone(0.09, 0.75, 8), 0xfff8e1, s * 0.3, -0.5, -0.65, head).rotation.x = -2.3;    // tusks
+  }
+  const tail = group(body, 0, 2.1, 1.4);
+  mesh(cyl(0.05, 0.08, 1.1), dark, 0, -0.5, 0.08, tail).rotation.x = -0.15;
+  mesh(ball(0.14, 8), 0x555c66, 0, -1.05, 0.17, tail);
+  // the trunk is a chain of short pieces that follows a curve
+  const trunk = Array.from({ length: 11 }, (_, i) => {
+    const r = 0.27 - i * 0.015;
+    return { part: mesh(cyl(1, 1, 1, 10), skin, 0, 0, 0, body), joint: mesh(ball(1, 8), skin, 0, 0, 0, body), r };
+  });
+  return { g, body, legs, head, ears, tail, trunk, mouth: new THREE.Vector3(0, 2, -1.7) };
+})();
+
+const lion = (() => {
+  const g = group(player), body = group(g);
+  const fur = 0xe8a83c, mane = 0xa9541b, cream = 0xffe4b0;
+  mesh(ball(0.72, 16), fur, 0, 1.25, 0.25, body).scale.set(0.95, 0.9, 1.6);
+  const legs = [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.95], [0.45, 0.95]].map(([x, z]) => leg(body, x, 1.1, z, 0.21, fur, cream));
+  const head = group(body, 0, 1.95, -0.9);
+  for (let i = 0; i < 14; i++) {                  // shaggy mane
+    const a = i / 14 * Math.PI * 2;
+    mesh(ball(0.34, 8), i % 2 ? mane : 0x8d4315, Math.cos(a) * 0.62, Math.sin(a) * 0.62, 0.12, head);
+  }
+  mesh(ball(0.68), mane, 0, 0, 0.18, head);
+  mesh(ball(0.55, 16), fur, 0, 0, -0.18, head);
+  mesh(ball(0.28), cream, 0, -0.17, -0.62, head).scale.set(1.2, 0.85, 1);
+  mesh(ball(0.1, 8), 0x4e2a1e, 0, -0.04, -0.9, head);
+  for (const s of [-1, 1]) {
+    eye(head, s * 0.22, 0.16, -0.66, 0.09);
+    mesh(ball(0.19, 8), fur, s * 0.45, 0.6, -0.02, head);
+    mesh(ball(0.1, 8), cream, s * 0.45, 0.6, -0.16, head);
+  }
+  const tail = group(body, 0, 1.45, 1.35);
+  mesh(cyl(0.07, 0.09, 0.8), fur, 0, 0.15, 0.35, tail).rotation.x = 1.15;
+  mesh(cyl(0.06, 0.07, 0.8), fur, 0, 0.65, 0.78, tail).rotation.x = 0.4;
+  mesh(ball(0.2, 8), mane, 0, 1.1, 0.95, tail).scale.y = 1.4;
+  return { g, body, legs, head, tail, mouth: new THREE.Vector3(0, 1.75, -1.7) };
+})();
+
+let who = 'elephant';
+function choose(name) {
+  who = name;
+  elephant.g.visible = name === 'elephant';
+  lion.g.visible = name === 'lion';
+  blob.scale.set(name === 'elephant' ? 1.1 : 0.8, name === 'elephant' ? 1.4 : 1.3, 1);
+  document.querySelectorAll('#animals button').forEach(b => b.classList.toggle('sel', b.dataset.animal === name));
+}
+for (const b of document.querySelectorAll('#animals button')) b.onclick = () => choose(b.dataset.animal);
+choose('elephant');
+
+/* ---------- hanging fruit ---------- */
+const FRUITS = {
+  banana(g) {
+    for (let i = -2; i <= 2; i++) {
+      const f = mesh(shape(THREE.TorusGeometry, 0.38, 0.09, 8, 12, 2), 0xffe135, i * 0.09, 0.1, Math.abs(i) * 0.05, g);
+      f.rotation.set(0, i * 0.3, -2.6);
+    }
+  },
+  mango(g) {
+    mesh(ball(0.38), 0xffb300, 0, 0, 0, g).scale.set(0.9, 1.15, 0.85);
+    mesh(ball(0.24), 0xff7043, 0.14, 0.12, 0.14, g);
+  },
+  apple(g) { mesh(ball(0.38), 0xe53935, 0, 0, 0, g); },
+  orange(g) { mesh(ball(0.37), 0xff8f00, 0, 0, 0, g); }
+};
+const WORDS = { banana: 'Banana! 🍌', mango: 'Mango! 🥭', apple: 'Apple! 🍎', orange: 'Orange! 🍊' };
+const LANES = [-1.4, 0, 1.4];
+const FRUIT_Y = 3.6;
+let hanging = [], plucked = [], nextFruit = 0;
+
+function spawnFruit(z) {
+  const type = pick(Object.keys(FRUITS)), x = pick(LANES);
+  const g = group(scene, x, 0, z);
+  const vine = mesh(cyl(0.035, 0.035, 6, 4), 0x4a6b23, 0, FRUIT_Y + 3.4, 0, g);
+  const fruit = group(g, 0, FRUIT_Y, 0);
+  FRUITS[type](fruit);
+  for (const s of [-1, 1]) mesh(box(0.42, 0.04, 0.22), 0x66bb6a, s * 0.24, 0.48, 0, fruit).rotation.z = s * 0.5;
+  const ring = new THREE.Mesh(shape(THREE.TorusGeometry, 0.62, 0.035, 6, 24), glow);
+  ring.frustumCulled = false;
+  fruit.add(ring);                                                          // glow so fruit stands out
+  hanging.push({ g, vine, fruit, ring, type, x, done: false });
+}
+const glow = bendable(new THREE.MeshBasicMaterial({ color: 0xfff59d, transparent: true, opacity: 0.55, fog: false }));
+
+/* ---------- sparkles ---------- */
+let bits = [];
+function burst(pos, n = 14) {
+  for (let i = 0; i < n; i++) {
+    const m = mesh(box(0.14, 0.14, 0.14), pick([0xff5252, 0x40c4ff, 0xffea00, 0x69f0ae]), pos.x, pos.y, pos.z, scene);
+    bits.push({ m, v: new THREE.Vector3(rand(-4, 4), rand(2, 7), rand(-3, 3)), life: 0.8 });
+  }
+}
+
+/* ---------- sound (made by the computer, no files) ---------- */
+let audio = null, soundOn = true, jungle = null;
+function tone(freq, dur, type = 'sine', vol = 0.15, delay = 0, slide = 0, out = null) {
+  if (!audio || !soundOn) return;
+  const t = audio.currentTime + delay;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.linearRampToValueAtTime(freq + slide, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(out || audio.destination);
+  o.start(t);
+  o.stop(t + dur);
+}
+function startJungle() {
+  if (jungle) return;
+  jungle = audio.createGain();
+  jungle.gain.value = 0;
+  jungle.connect(audio.destination);
+  const noise = audio.createBuffer(1, audio.sampleRate * 3, audio.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  for (const [type, freq, vol] of [['lowpass', 380, 0.09], ['bandpass', 5200, 0.006]]) {   // wind and insects
+    const src = audio.createBufferSource(), filter = audio.createBiquadFilter(), gain = audio.createGain();
+    src.buffer = noise; src.loop = true;
+    filter.type = type; filter.frequency.value = freq;
+    gain.gain.value = vol;
+    src.connect(filter).connect(gain).connect(jungle);
+    src.start();
+  }
+}
+const NOTES = [262, 294, 330, 392, 440, 523];     // wooden xylophone tune
+let beat = 0, note = 2;
+setInterval(() => {
+  if (!jungle) return;
+  const on = soundOn && state === 'play';
+  jungle.gain.setTargetAtTime(on ? 1 : 0, audio.currentTime, 0.3);
+  if (!on) return;
+  if (Math.random() < 0.18) {                                              // bird call
+    const base = rand(1800, 3200);
+    for (let i = 0; i < 3; i++) tone(base, 0.1, 'sine', 0.05, i * 0.13, pick([600, -450, 800]), jungle);
+  }
+  note = Math.max(0, Math.min(NOTES.length - 1, note + pick([-2, -1, 1, 2])));
+  if (beat % 4 !== 3) tone(NOTES[note], 0.35, 'triangle', 0.07, 0, 0, jungle);
+  if (beat % 2 === 0) tone(95, 0.18, 'sine', 0.14, 0, -40, jungle);         // soft drum
+  beat++;
+}, 320);
+
+/* ---------- game state and controls ---------- */
+let state = 'menu', total = 0, posX = 0, speed = 3, stopped = false, step = 0, time = 0, calling = 0, msgTimer;
+const counts = { banana: 0, mango: 0, apple: 0, orange: 0 };
+const keys = {};
+const $ = id => document.getElementById(id);
+
+function say(text, ms = 1100) {
+  $('msg').textContent = text;
+  $('msg').style.opacity = 1;
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => $('msg').style.opacity = 0, ms);
+}
+function call() {
+  if (state !== 'play') return;
+  calling = 1;
+  if (who === 'elephant') {                       // trumpet
+    tone(300, 0.7, 'sawtooth', 0.12, 0, 380);
+    tone(455, 0.6, 'sawtooth', 0.07, 0.05, 420);
+    say('🐘 Pawoooo!');
+  } else {                                        // roar
+    for (let i = 0; i < 4; i++) tone(130 - i * 8, 0.5, 'sawtooth', 0.14, i * 0.14, -55);
+    say('🦁 Roaaar!');
+  }
+  for (const m of monkeys) if (m.obj.position.z > -45) m.jump = 1;
+}
+function setStopped(value) {
+  stopped = value;
+  $('slow').textContent = stopped ? '▶️' : '🛑';
+  $('slow').style.background = stopped ? '#43a047' : '';
+}
+function toggleStop() {
+  if (state !== 'play') return;
+  setStopped(!stopped);
+  say(stopped ? '🛑 Stop' : '🟢 Walk!', 900);
+}
+function togglePause() {
+  if (state === 'play') { state = 'pause'; say(''); $('pause').textContent = '▶️'; }
+  else if (state === 'pause') { state = 'play'; $('pause').textContent = '⏸️'; }
+}
+function showCounts() {
+  $('total').textContent = total;
+  for (const k in counts) $(k).textContent = counts[k];
+}
+$('start').onclick = () => {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  startJungle();
+  $('menu').classList.add('hide');
+  state = 'play';
+  say("Let's walk! 🌴");
+  document.activeElement.blur();
+};
+$('home').onclick = e => {                         // back to the start to change animal
+  e.currentTarget.blur();
+  total = 0;
+  for (const k in counts) counts[k] = 0;
+  showCounts();
+  setStopped(false);
+  $('pause').textContent = '⏸️';
+  state = 'menu';
+  say('');
+  $('menu').classList.remove('hide');
+};
+$('pause').onclick = e => { togglePause(); e.currentTarget.blur(); };
+$('sound').onclick = e => {
+  soundOn = !soundOn;
+  e.currentTarget.textContent = soundOn ? '🔊' : '🔇';
+  e.currentTarget.blur();
+};
+
+const KEYMAP = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'go', w: 'go' };
+const keyName = e => KEYMAP[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+addEventListener('keydown', e => {
+  if (keyName(e)) { keys[keyName(e)] = true; e.preventDefault(); }
+  if (keyName(e) === 'go' && stopped) setStopped(false);
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) toggleStop(); }
+  if (e.key.toLowerCase() === 'h' && !e.repeat) call();
+  if (e.key.toLowerCase() === 'p' && !e.repeat) togglePause();
+});
+addEventListener('keyup', e => { if (keyName(e)) keys[keyName(e)] = false; });
+addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
+$('slow').onpointerdown = toggleStop;
+$('call').onpointerdown = call;
+for (const id of ['left', 'right', 'go']) {
+  const b = $(id);
+  b.onpointerdown = e => { b.setPointerCapture(e.pointerId); if (id === 'go') setStopped(false); keys[id] = true; b.classList.add('on'); };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => { keys[id] = false; b.classList.remove('on'); };
+}
+addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- plucking ---------- */
+const PLUCK = 0.7;                                // seconds from reaching out to eating
+function pluck(h) {
+  h.done = true;
+  const fruit = h.fruit;
+  fruit.remove(h.ring);
+  scene.attach(fruit);                            // comes off the vine
+  plucked.push({ fruit, type: h.type, from: fruit.position.clone(), t: 0 });
+  tone(700, 0.12, 'triangle', 0.2, 0, 500);
+}
+function eat(p) {
+  scene.remove(p.fruit);
+  counts[p.type]++;
+  total++;
+  showCounts();
+  tone(880, 0.15); tone(1320, 0.25, 'sine', 0.15, 0.08);
+  burst(p.fruit.position);
+  if (total % 10 === 0) {
+    say('🎉 ' + total + ' fruits! Super!', 2200);
+    [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'square', 0.08, i * 0.14));
+    burst(new THREE.Vector3(posX, 4, 0), 60);
+  } else say(WORDS[p.type]);
+}
+
+const mouthAt = new THREE.Vector3(), tip = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+const base = new THREE.Vector3(0, 2.3, -1.6), rest = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3();
+function moveTrunk(target, reach) {               // reach: 0 hanging down, 1 stretched to target
+  rest.set(Math.sin(time * 1.7) * 0.2, 0.65, -2.15);
+  tip.copy(target || rest).lerpVectors(rest, target || rest, reach);
+  c.set((base.x + tip.x) / 2, base.y - 0.5 + reach * 1.3, base.z - 0.9);    // bend of the curve
+  const n = elephant.trunk.length;
+  const point = (k, out) => out.copy(base).multiplyScalar((1 - k) * (1 - k)).addScaledVector(c, 2 * k * (1 - k)).addScaledVector(tip, k * k);
+  elephant.trunk.forEach((s, i) => {
+    point(i / n, from);
+    point((i + 1) / n, to);
+    a.subVectors(to, from);
+    const len = a.length();
+    s.part.position.addVectors(from, to).multiplyScalar(0.5);
+    s.part.scale.set(s.r, len, s.r);
+    s.part.quaternion.setFromUnitVectors(UP, a.divideScalar(len || 1));
+    s.joint.position.copy(to);
+    s.joint.scale.setScalar(s.r);
+  });
+}
+
+/* ---------- main loop ---------- */
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+let camX = 0;
+function update(dt) {
+  time += dt;
+  const playing = state === 'play';
+  let target = playing ? Math.min(6 + Math.floor(total / 10) * 0.6, 9) : 2.5;   // gentle walk
+  if (playing && keys.go) target *= 2;
+  if (playing && stopped) target = 0;
+  speed += (target - speed) * ease(stopped ? 8 : 3, dt);
+  const move = speed * dt;
+  step += move * 1.25;
+  bend.value = Math.sin(time * 0.16) * 20;
+
+  for (const m of blocks) {
+    m.position.z += move;
+    if (m.position.z - LENGTH > 14) { m.position.z -= blocks.length * LENGTH; m.geometry = nextGeo(); }
+  }
+  for (const d of drifting) {
+    d.obj.position.z += move;
+    if (d.obj.position.z > 14) d.obj.position.z -= LOOP;
+  }
+  for (const f of flyers) {
+    f.obj.position.x = f.x + Math.sin(time * 0.9 + f.phase) * 1.5;
+    f.obj.position.y = f.y + Math.sin(time * 2 + f.phase) * 0.3;
+    const flap = Math.sin(time * f.speed + f.phase) * 0.9;
+    f.wings[0].rotation.z = -flap;
+    f.wings[1].rotation.z = flap;
+  }
+  for (const m of monkeys) {
+    m.jump = Math.max(0, m.jump - dt);
+    m.obj.rotation.z = Math.sin(time * (m.jump ? 7 : 1.8) + m.phase) * (0.14 + m.jump * 0.25);
+  }
+
+  // steering stays on the narrow path
+  const steer = playing ? (keys.right ? 1 : 0) - (keys.left ? 1 : 0) : 0;
+  posX = Math.max(-1.6, Math.min(1.6, posX + steer * 4.5 * dt));
+  player.position.x = posX;
+  player.rotation.y += (-steer * 0.2 - player.rotation.y) * ease(8, dt);
+
+  // new fruit
+  nextFruit -= move;
+  if (nextFruit <= 0) { spawnFruit(-70); nextFruit = 10; }
+  hanging = hanging.filter(h => {
+    h.g.position.z += move;
+    const z = h.g.position.z;
+    h.vine.visible = z < 0.5;                     // so it does not block the view
+    if (!h.done) {
+      h.fruit.rotation.y += dt * 1.8;
+      h.ring.rotation.y = -h.fruit.rotation.y;
+      h.ring.scale.setScalar(1 + Math.sin(time * 5) * 0.08);
+      if (playing && z > -3 && z < 0 && Math.abs(h.x - posX) < 0.95) pluck(h);
+    }
+    if (z > 12) { scene.remove(h.g); return false; }
+    return true;
+  });
+
+  // walking animation
+  const me = who === 'elephant' ? elephant : lion;
+  const walking = Math.min(speed / 5, 1);
+  me.legs.forEach((l, i) => l.rotation.x = Math.sin(step + (i === 1 || i === 2 ? Math.PI : 0)) * 0.45 * walking);
+  let y = Math.abs(Math.sin(step)) * 0.09 * walking;
+  me.tail.rotation.z = Math.sin(time * 2.5) * 0.3;
+  calling = Math.max(0, calling - dt);
+  me.head.rotation.x = calling ? Math.sin(calling * Math.PI) * 0.35 : Math.sin(step * 2) * 0.03 * walking;
+
+  // fruit on its way to the mouth
+  mouthAt.copy(me.mouth).applyAxisAngle(UP, player.rotation.y).add(player.position);
+  let reachFor = null, reach = 0;
+  plucked = plucked.filter(p => {
+    p.t += dt / PLUCK;
+    const t = Math.min(p.t, 1);
+    if (who === 'elephant') {
+      if (t < 0.4) { reach = t / 0.4; reachFor = p.from; }
+      else {                                      // trunk carries the fruit to the mouth
+        const k = (t - 0.4) / 0.6;
+        p.fruit.position.lerpVectors(p.from, mouthAt, k);
+        reach = 1;
+        reachFor = p.fruit.position;
+      }
+    } else {                                      // the lion leaps up for it
+      y += Math.sin(t * Math.PI) * 1.5;
+      if (t > 0.4) p.fruit.position.lerpVectors(p.from, mouthAt, (t - 0.4) / 0.6).y += Math.sin(t * Math.PI) * 1.5 * (1 - t);
+    }
+    p.fruit.scale.setScalar(1 - Math.max(0, t - 0.75) * 2.4);
+    if (p.t < 1) return true;
+    eat(p);
+    return false;
+  });
+  me.body.position.y = y;
+  if (who === 'elephant') {
+    const flap = Math.sin(time * 3) * 0.2 + (calling ? Math.sin(time * 20) * 0.3 : 0);
+    elephant.ears.forEach((ear, i) => ear.rotation.y = (i ? -1 : 1) * (0.25 + flap));
+    let local = null;
+    if (reachFor) local = b.copy(reachFor).sub(player.position).applyAxisAngle(UP, -player.rotation.y).setY(reachFor.y - y);
+    if (calling && !local) { local = b.set(0, 4.4, -2.6); reach = Math.sin(calling * Math.PI); }
+    moveTrunk(local, reach);
+  }
+
+  bits = bits.filter(p => {
+    p.life -= dt;
+    p.v.y -= 14 * dt;
+    p.m.position.addScaledVector(p.v, dt);
+    p.m.position.z += move;
+    p.m.rotation.x += dt * 8;
+    if (p.life <= 0) scene.remove(p.m);
+    return p.life > 0;
+  });
+
+  camX += (posX - camX) * ease(6, dt);             // camera follows behind
+  camera.position.set(camX * 0.6, 5.3, 8);
+  camera.lookAt(camX * 0.4 + curve(-24), 2.2, -9);
+}
+
+const clock = new THREE.Clock();
+for (let z = -18; z > -70; z -= 10) spawnFruit(z);
+nextFruit = 10;
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (state !== 'pause') update(dt);
+  renderer.render(scene, camera);
+}
+frame();
+</script>
+</body>
+</html>
